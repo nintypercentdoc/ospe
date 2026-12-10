@@ -1186,6 +1186,7 @@
       loginStep: "name",
       loginError: "",
       selectedLecture: "ALL",
+      studySearch: "",
       timerExpanded: false,
       adminTab: "names",
       adminSearch: "",
@@ -1641,6 +1642,9 @@
       } else if (ui.screen === "welcome") {
         app.innerHTML = renderWelcomeScreen(user);
         bindWelcomeEvents(user);
+      } else if (ui.screen === "study") {
+        app.innerHTML = renderStudyScreen(user);
+        bindStudyEvents();
       } else if (ui.screen === "quiz") {
         app.innerHTML = renderQuizScreen();
         bindQuizEvents();
@@ -1893,8 +1897,9 @@
 
       return `
         <div class="topbar">
-          <div class="row">
+          <div class="row" style="flex-wrap:wrap">
             <span class="badge badge-accent">أهلاً يا ${escapeHtml(user.name)}</span>
+            ${store.showLeaderboard || user.isAdmin ? `<button class="btn btn-sm" id="top-lb-btn" style="border-color:var(--accent);color:var(--accent)">🏆 الرانك</button>` : ""}
             ${user.isAdmin ? `<button class="btn btn-sm" id="open-admin-btn">الإعدادات ${pendingAppealsCount ? `(${toArabicDigits(pendingAppealsCount)})` : ""}</button>` : ""}
           </div>
           <div class="row">
@@ -1965,11 +1970,13 @@
             <button class="btn btn-primary" id="start-mcq">امتحن MCQ</button>
             <button class="btn" id="start-written">امتحن كتابة</button>
           </div>
+          <button class="btn" id="start-study" style="border-color:var(--accent);background:var(--accent-dim);color:var(--accent)">
+            📖 وضع المذاكرة (عرض الصور بالإجابات)
+          </button>
           <p class="small muted">بيتصحح بتسامح: فرق حرف واحد، أو مسافة/شرطة زيادة، مش بتفرق، والاسم البديل لو مسجل في المفتاح بيتقبل. اسم تاني خالص يبقى غلط.</p>
         </div>
 
         <div class="footer-nav">
-          <button class="btn-ghost small" id="nav-lb">الرانك</button>
           <button class="btn-ghost small" id="nav-how">إزاي الموقع بيشتغل</button>
           <button class="btn-ghost small" id="nav-logout" style="color:var(--danger)">خروج</button>
         </div>
@@ -1981,6 +1988,13 @@
       if (tBtn) {
         tBtn.onclick = () => {
           ui.timerExpanded = !ui.timerExpanded;
+          render();
+        };
+      }
+      const topLbBtn = document.getElementById("top-lb-btn");
+      if (topLbBtn) {
+        topLbBtn.onclick = () => {
+          ui.screen = "leaderboard";
           render();
         };
       }
@@ -1999,8 +2013,9 @@
       });
       document.getElementById("start-mcq").onclick = () => startQuiz("mcq");
       document.getElementById("start-written").onclick = () => startQuiz("written");
-      document.getElementById("nav-lb").onclick = () => {
-        ui.screen = "leaderboard";
+      document.getElementById("start-study").onclick = () => {
+        ui.studySearch = "";
+        ui.screen = "study";
         render();
       };
       document.getElementById("nav-how").onclick = () => {
@@ -2012,6 +2027,81 @@
         ui.loginName = "";
         ui.loginStep = "name";
         ui.screen = "login";
+        render();
+      };
+    }
+
+    /* --- 10.3.5 STUDY / REVISION MODE SCREEN --- */
+    function renderStudyScreen(user) {
+      const lectures = Array.from(new Set(unlockedItems.map(i => i.lecture)));
+      const pool = ui.selectedLecture === "ALL"
+        ? unlockedItems
+        : unlockedItems.filter(it => it.lecture === ui.selectedLecture);
+
+      const q = ui.studySearch.trim().toLowerCase();
+      const filtered = pool.filter(it =>
+        !q ||
+        it.answer.toLowerCase().includes(q) ||
+        it.lecture.toLowerCase().includes(q) ||
+        (it.aliases || []).some(a => a.toLowerCase().includes(q))
+      );
+
+      return `
+        <div class="topbar">
+          <button class="btn-ghost small" id="study-back">← رجوع للرئيسية</button>
+          <h2>وضع المذاكرة</h2>
+          ${renderThemeToggleBtn()}
+        </div>
+
+        <div class="card stack-sm">
+          <div class="row-between">
+            <span class="small muted">اختار المحاضرة للمراجعة</span>
+            <span class="badge badge-accent mono">${toArabicDigits(filtered.length)} صورة</span>
+          </div>
+          <select id="study-lec-select" class="ltr">
+            <option value="ALL" ${ui.selectedLecture === "ALL" ? "selected" : ""}>All Lectures (${unlockedItems.length})</option>
+            ${lectures.map(l => {
+              const cnt = unlockedItems.filter(i => i.lecture === l).length;
+              return `<option value="${escapeHtml(l)}" ${ui.selectedLecture === l ? "selected" : ""}>${escapeHtml(l)} (${cnt})</option>`;
+            }).join("")}
+          </select>
+          <input type="text" id="study-search-inp" value="${escapeHtml(ui.studySearch)}" placeholder="ابحث باسم المرض للمراجعة السريعة..." />
+        </div>
+
+        <div class="stack">
+          ${filtered.length === 0 ? `<div class="card"><p class="muted">مفيش صور مطابقة للبحث ده.</p></div>` : ""}
+          ${filtered.map((it, idx) => `
+            <div class="card stack-sm">
+              <div class="row-between">
+                <span class="badge mono">#${toArabicDigits(idx + 1)}</span>
+                <span class="small muted ltr">${escapeHtml(it.lecture)}</span>
+              </div>
+              <div class="lesion-frame">
+                <img src="${it.img}" alt="${escapeHtml(it.answer)}" loading="lazy" />
+              </div>
+              <div class="phrase-callout" style="text-align:left;direction:ltr">
+                <div style="font-size:1.12rem;font-weight:800;color:var(--accent)">${escapeHtml(it.answer)}</div>
+                ${(it.aliases && it.aliases.length > 0) ? `
+                  <div class="small muted" style="margin-top:4px">Also known as: ${escapeHtml(it.aliases.join(" · "))}</div>
+                ` : ""}
+              </div>
+            </div>
+          `).join("")}
+        </div>
+
+        <button class="btn btn-primary" id="study-bottom-back">رجوع للرئيسية</button>
+      `;
+    }
+
+    function bindStudyEvents() {
+      document.getElementById("study-back").onclick = () => { ui.screen = "welcome"; render(); };
+      document.getElementById("study-bottom-back").onclick = () => { ui.screen = "welcome"; render(); };
+      document.getElementById("study-lec-select").onchange = (e) => {
+        ui.selectedLecture = e.target.value;
+        render();
+      };
+      document.getElementById("study-search-inp").oninput = (e) => {
+        ui.studySearch = e.target.value;
         render();
       };
     }
@@ -2627,17 +2717,17 @@
 
         <div class="stack-sm">
           ${filtered.map(it => `
-            <div class="card card-tight stack-sm">
-              <div class="row">
-                <img src="${it.img}" style="width:64px;height:48px;object-fit:cover;border-radius:8px;border:1px solid var(--border)" />
-                <div style="flex:1">
-                  <div class="row-between">
-                    <span class="mono small muted">${escapeHtml(it.id)} (p.${it.pdfPage || "-"})</span>
-                    <span class="small muted ltr">${escapeHtml(it.lecture)}</span>
-                  </div>
-                  <strong class="ltr">${escapeHtml(it.answer)}</strong>
-                  <div class="small muted ltr">Aliases: ${(it.aliases || []).join(", ") || "—"}</div>
-                </div>
+            <div class="card stack-sm">
+              <div class="row-between">
+                <span class="badge mono">${escapeHtml(it.id)} (p.${it.pdfPage || "-"})</span>
+                <span class="small muted ltr">${escapeHtml(it.lecture)}</span>
+              </div>
+              <div class="lesion-frame">
+                <img src="${it.img}" alt="${escapeHtml(it.answer)}" loading="lazy" />
+              </div>
+              <div>
+                <strong class="ltr" style="font-size:1.08rem;color:var(--accent)">${escapeHtml(it.answer)}</strong>
+                <div class="small muted ltr">Aliases: ${(it.aliases || []).join(", ") || "—"}</div>
               </div>
               <div class="row" style="flex-wrap:wrap">
                 <button class="btn btn-sm" data-edit-item="${it.id}">تعديل</button>
