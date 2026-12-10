@@ -2571,6 +2571,8 @@
             ${ui.pdfProgress ? `<p class="small mono" style="color:var(--accent);font-weight:700">${escapeHtml(ui.pdfProgress)}</p>` : ""}
           </div>
 
+          <button class="btn btn-primary" id="add-new-question-btn">+ إضافة سؤال جديد بصورة من جهازك</button>
+
           <div class="row-between">
             <span class="badge badge-accent">${toArabicDigits(unlockedItems.length)} صورة داخلة الكويز</span>
             <label class="btn btn-sm" style="cursor:pointer">
@@ -2895,109 +2897,109 @@
               render();
             }
           };
-        });
-      }
-
-      // Tab 2: Welcome
-      if (ui.adminTab === "welcome") {
-        document.getElementById("welcome-target-select").onchange = (e) => {
-          ui.selectedStudentForWelcome = e.target.value;
-          render();
-        };
-
-        const saveUserWelcomeBtn = document.getElementById("save-user-welcome-btn");
-        if (saveUserWelcomeBtn) {
-          saveUserWelcomeBtn.onclick = () => {
-            const target = store.users.find(u => u.name === ui.selectedStudentForWelcome);
-            if (!target) return;
-            target.customWelcome = document.getElementById("user-custom-welcome-inp").value.trim();
-            saveStore(true, false);
-            notifySave();
-            render();
-          };
-        }
-
-        const clearUserWelcomeBtn = document.getElementById("clear-user-welcome-btn");
-        if (clearUserWelcomeBtn) {
-          clearUserWelcomeBtn.onclick = () => {
-            const target = store.users.find(u => u.name === ui.selectedStudentForWelcome);
-            if (!target) return;
-            target.customWelcome = "";
-            saveStore(true, false);
-            notifySave();
-            render();
-          };
-        }
-
-        document.getElementById("save-welcome-btn").onclick = () => {
-          store.siteTitle = document.getElementById("adm-site-title").value.trim() || "Derma Visual Quiz";
-          store.siteSubtitle = document.getElementById("adm-site-sub").value.trim();
-          store.welcomeText = document.getElementById("adm-welcome-text").value;
-          saveStore(true, false);
-          notifySave();
-          render();
-        };
-      }
-
-      // Tab 3: Phrases
-      if (ui.adminTab === "phrases") {
-        document.getElementById("phrase-target-select").onchange = (e) => {
-          ui.selectedStudentForPhrases = e.target.value;
-          render();
-        };
-        const targetUser = store.users.find(u => u.name === ui.selectedStudentForPhrases);
-        const getList = () => targetUser ? (targetUser.customPhrases ||= []) : store.phrases;
-
-        document.getElementById("add-phrase-btn").onclick = () => {
-          const val = document.getElementById("new-phrase-inp").value.trim();
-          if (!val) return;
-          getList().push(val);
-          saveStore(true, false);
-          notifySave();
-          render();
-        };
-
-        document.querySelectorAll("[data-phrase-edit]").forEach(inp => {
-          inp.onchange = () => {
-            const idx = Number(inp.getAttribute("data-phrase-edit"));
-            getList()[idx] = inp.value.trim();
-            saveStore(true, false);
-            notifySave();
-            render();
-          };
-        });
-
-        document.querySelectorAll("[data-phrase-up]").forEach(btn => {
-          btn.onclick = () => {
-            const idx = Number(btn.getAttribute("data-phrase-up"));
-            const arr = getList();
-            if (idx > 0) {
-              [arr[idx - 1], arr[idx]] = [arr[idx], arr[idx - 1]];
-              saveStore(true, false);
-              notifySave();
-              render();
-            }
-          };
-        });
-
-        document.querySelectorAll("[data-phrase-del]").forEach(btn => {
-          btn.onclick = () => {
-            const idx = Number(btn.getAttribute("data-phrase-del"));
-            getList().splice(idx, 1);
-            saveStore(true, false);
-            notifySave();
-            render();
-          };
-        });
-      }
-
-      // Tab 4: Key & Images + PDF Extractor
+      // Tab 4: Key & Images + PDF Extractor + Add New Question
       if (ui.adminTab === "key") {
         const pdfInp = document.getElementById("extract-pdf-inp");
         if (pdfInp) {
           pdfInp.onchange = (e) => {
             const file = e.target.files?.[0];
             if (file) extractPhotosFromHandoutPDF(file);
+          };
+        }
+
+        const addQBtn = document.getElementById("add-new-question-btn");
+        if (addQBtn) {
+          addQBtn.onclick = () => {
+            const lectures = Array.from(new Set([...store.lectures, ...unlockedItems.map(i => i.lecture)]));
+            const root = document.getElementById("modal-root");
+            let uploadedDataUrl = "";
+            root.innerHTML = `
+              <div class="modal-backdrop">
+                <div class="modal-box">
+                  <h2>إضافة سؤال جديد</h2>
+                  <div>
+                    <label class="field-label">صورة المرض من جهازك</label>
+                    <label class="btn" style="cursor:pointer">
+                      <span id="new-q-img-label">اختار صورة من المعرض</span>
+                      <input type="file" id="new-q-img-inp" accept="image/*" class="hidden" />
+                    </label>
+                  </div>
+                  <div>
+                    <label class="field-label">الإجابة الصح (English)</label>
+                    <input id="new-q-ans" class="ltr" type="text" placeholder="e.g. Pemphigus vulgaris" />
+                  </div>
+                  <div>
+                    <label class="field-label">الأسماء البديلة (اختياري - مفصولة بفاصلة ,)</label>
+                    <input id="new-q-ali" class="ltr" type="text" placeholder="e.g. PV, Autoimmune blistering" />
+                  </div>
+                  <div>
+                    <label class="field-label">المحاضرة</label>
+                    <select id="new-q-lec" class="ltr">
+                      ${lectures.map(l => `<option value="${escapeHtml(l)}">${escapeHtml(l)}</option>`).join("")}
+                    </select>
+                  </div>
+                  <p id="new-q-err" class="small" style="color:var(--danger)"></p>
+                  <div class="grid-2">
+                    <button class="btn" id="new-q-cancel">إلغاء</button>
+                    <button class="btn btn-primary" id="new-q-save">إضافة وحفظ</button>
+                  </div>
+                </div>
+              </div>`;
+
+            document.getElementById("new-q-img-inp").onchange = (e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              const reader = new FileReader();
+              reader.onload = () => {
+                // Compress image on canvas so it stays lightweight in Firestore chunks
+                const img = new Image();
+                img.onload = () => {
+                  const maxW = 900;
+                  const scale = Math.min(1, maxW / img.width);
+                  const c = document.createElement("canvas");
+                  c.width = Math.round(img.width * scale);
+                  c.height = Math.round(img.height * scale);
+                  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+                  uploadedDataUrl = c.toDataURL("image/jpeg", 0.78);
+                  document.getElementById("new-q-img-label").textContent = "تم اختيار الصورة ✓";
+                };
+                img.src = reader.result;
+              };
+              reader.readAsDataURL(file);
+            };
+
+            document.getElementById("new-q-cancel").onclick = () => { root.innerHTML = ""; };
+            document.getElementById("new-q-save").onclick = () => {
+              const ans = document.getElementById("new-q-ans").value.trim();
+              const ali = document.getElementById("new-q-ali").value.split(",").map(s => s.trim()).filter(Boolean);
+              const lec = document.getElementById("new-q-lec").value.trim() || "General";
+              const err = document.getElementById("new-q-err");
+
+              if (!uploadedDataUrl) {
+                err.textContent = "اختار صورة للسؤال الأول.";
+                return;
+              }
+              if (!ans) {
+                err.textContent = "اكتب اسم المرض بالإنجليزي.";
+                return;
+              }
+
+              const nextNum = unlockedItems.length + 1;
+              const newId = "q" + String(nextNum).padStart(3, "0") + "_" + Date.now().toString(36).slice(-3);
+              unlockedItems.unshift({
+                id: newId,
+                lecture: lec,
+                answer: ans,
+                aliases: ali,
+                pdfPage: null,
+                img: uploadedDataUrl
+              });
+              store.keyBlob = obfuscatePayload({ version: SCHEMA_VERSION, items: unlockedItems });
+              saveStore(true, true);
+              root.innerHTML = "";
+              toast("تمت إضافة السؤال الجديد وحفظه!");
+              render();
+            };
           };
         }
 
