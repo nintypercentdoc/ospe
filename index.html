@@ -625,7 +625,7 @@
     const DEFAULT_WELCOME_TEXT = `الموقع ده كويز صور من محاضرات الجلدية. كل صورة معاها سؤال: إيه المرض ده؟
 تقدر تمتحن MCQ (٤ أسماء وتختار واحد) أو كتابة (تكتب اسم المرض بنفسك، والتصحيح بيتسامح في فرق حرف واحد).
 بعد التسليم بتشوف نتيجتك، وتقدر تراجع اللي غلطت فيه بس، ولو حاسس إن إجابتك صح في وضع الكتابة ابعت تظلم واللي ماسك الموقع هو اللي يحكم.
-الرابطة بتحسب أول محاولة بس لكل اسم، وبتترتب بالنسبة المئوية.
+الرانك بيحسب أول محاولة بس لكل اسم، وبتترتب بالنسبة المئوية.
 الأسماء بتتضاف من اللي ماسك الموقع، وأول مرة بتخش بتعمل باسورد لنفسك.`;
 
     const DEFAULT_PHRASES = [
@@ -1234,14 +1234,32 @@
     }
 
     function getMistakePhraseForUser(user, mistakeZeroIndex, isAllQuestions = false) {
-      const activePhrases = (user && user.customPhrases && user.customPhrases.length > 0)
-        ? user.customPhrases
-        : (store.phrases && store.phrases.length > 0 ? store.phrases : DEFAULT_PHRASES);
-      if (!activePhrases.length) return "";
-      const repeatFactor = isAllQuestions ? 2 : 1;
-      const effectiveStep = Math.floor(mistakeZeroIndex / repeatFactor);
-      const clampedIdx = Math.min(effectiveStep, activePhrases.length - 1);
-      return activePhrases[clampedIdx];
+      const globalList = (store.phrases && store.phrases.length > 0 ? store.phrases : DEFAULT_PHRASES)
+        .map(p => typeof p === "string" ? { text: p, repeat: 1 } : { text: p.text, repeat: Math.max(1, Number(p.repeat) || 1) });
+
+      let activeEntries = globalList;
+      if (user && Array.isArray(user.customPhrases) && user.customPhrases.length > 0) {
+        const customEntries = user.customPhrases.map(p =>
+          typeof p === "string" ? { text: p, repeat: 1 } : { text: p.text, repeat: Math.max(1, Number(p.repeat) || 1) }
+        );
+        if (user.appendGlobalPhrases) {
+          activeEntries = [...customEntries, ...globalList];
+        } else {
+          activeEntries = customEntries;
+        }
+      }
+
+      if (!activeEntries.length) return "";
+      const expanded = [];
+      const mult = isAllQuestions ? 2 : 1;
+      for (const entry of activeEntries) {
+        const totalReps = entry.repeat * mult;
+        for (let r = 0; r < totalReps; r++) {
+          expanded.push(entry.text);
+        }
+      }
+      const clampedIdx = Math.min(mistakeZeroIndex, expanded.length - 1);
+      return expanded[clampedIdx];
     }
 
     function toast(msg) {
@@ -1951,7 +1969,7 @@
         </div>
 
         <div class="footer-nav">
-          <button class="btn-ghost small" id="nav-lb">الرابطة</button>
+          <button class="btn-ghost small" id="nav-lb">الرانك</button>
           <button class="btn-ghost small" id="nav-how">إزاي الموقع بيشتغل</button>
           <button class="btn-ghost small" id="nav-logout" style="color:var(--danger)">خروج</button>
         </div>
@@ -2144,9 +2162,9 @@
           </div>
 
           ${!att.isFirstAttempt ? `
-            <p class="small" style="color:var(--warn);font-weight:700">الرابطة بتحسب أول محاولة بس، فدي محاولة تدريب.</p>
+            <p class="small" style="color:var(--warn);font-weight:700">الرانك بيحسب أول محاولة بس، فدي محاولة تدريب.</p>
           ` : `
-            <p class="small" style="color:var(--accent);font-weight:700">اتسجلت في الرابطة كأول محاولة ليك.</p>
+            <p class="small" style="color:var(--accent);font-weight:700">اتسجلت في الرانك كأول محاولة ليك.</p>
           `}
         </div>
 
@@ -2158,7 +2176,7 @@
               <strong>عاش يا دكتور! مفيش ولا غلطة 👏</strong>
             </div>
           `}
-          ${store.showLeaderboard ? `<button class="btn" id="go-lb">الرابطة</button>` : ""}
+          ${store.showLeaderboard ? `<button class="btn" id="go-lb">الرانك</button>` : ""}
           <button class="btn" id="go-home">رجوع للرئيسية</button>
         </div>
       `;
@@ -2267,7 +2285,7 @@
       });
     }
 
-    /* --- 10.7 LEADERBOARD --- */
+    /* --- 10.7 LEADERBOARD (RANK) --- */
     function renderLeaderboardScreen(user) {
       const sorted = [...store.results].sort((a, b) => {
         if (b.pct !== a.pct) return b.pct - a.pct;
@@ -2277,18 +2295,18 @@
       return `
         <div class="topbar">
           <button class="btn-ghost small" id="lb-back">← رجوع</button>
-          <h2>الرابطة</h2>
+          <h2>الرانك</h2>
           ${renderThemeToggleBtn()}
         </div>
 
         ${!store.showLeaderboard && !user.isAdmin ? `
-          <div class="card"><p class="muted">الرابطة مخفية حالياً من اللي ماسك الموقع.</p></div>
+          <div class="card"><p class="muted">الرانك مخفي حالياً من اللي ماسك الموقع.</p></div>
         ` : (
           !isHttpProtocol && store.results.length === 0 ? `
-            <div class="card"><p class="muted">الرابطة مش متاحة دلوقتي.</p></div>
+            <div class="card"><p class="muted">الرانك مش متاح دلوقتي.</p></div>
           ` : (
             sorted.length === 0 ? `
-              <div class="card"><p class="muted">الرابطة فاضية لسه. أول واحد يسلّم هيظهر هنا.</p></div>
+              <div class="card"><p class="muted">الرانك فاضي لسه. أول واحد يسلّم هيظهر هنا.</p></div>
             ` : `
               <div class="card stack-sm">
                 <p class="small muted">الترتيب بالنسب المئوية لأول محاولة لكل اسم، ولو اتساووا الأسرع يكسب.</p>
@@ -2350,8 +2368,8 @@
             <p class="muted">أول ما تغلط في أي سؤال بتظهرلك جملة من اللي كاتبها صاحب الموقع ومعاها الإجابة الصح وبيقف السؤال عشان تقراهم براحتك (وفي امتحان كل الصور كل جملة بتتكرر مرتين قبل ما تنقل للي بعدها). وفي وضع الكتابة لو متأكد إن إجابتك صح تقدر تبعت تظلم من مراجعة الغلطات.</p>
           </div>
           <div>
-            <h3>٥. الرابطة والعد التنازلي</h3>
-            <p class="muted">الرابطة بتسجل أول محاولة ليك بس وبتترتب بالنسبة المئوية ثم الوقت. وفي ركن الصفحة الرئيسية هتلاقي عد تنازلي بسيط لأقرب امتحان، لو دوست عليه بيعرضلك باقي الجدول.</p>
+            <h3>٥. الرانك والعد التنازلي</h3>
+            <p class="muted">الرانك بيسجل أول محاولة ليك بس وبتترتب بالنسبة المئوية ثم الوقت (وتقدر تدخل تمتحن للتدريب بعد كده براحتك). وفي ركن الصفحة الرئيسية هتلاقي عد تنازلي بسيط لأقرب امتحان، لو دوست عليه بيعرضلك باقي الجدول.</p>
           </div>
         </div>
       `;
@@ -2500,8 +2518,23 @@
 
     function renderAdminPhrasesTab() {
       const targetUser = store.users.find(u => u.name === ui.selectedStudentForPhrases);
-      const list = targetUser ? (targetUser.customPhrases || []) : store.phrases;
-      const eff = list.length ? list : store.phrases;
+      const rawList = targetUser ? (targetUser.customPhrases || []) : store.phrases;
+      const list = rawList.map(p => typeof p === "string" ? { text: p, repeat: 1 } : { text: p.text, repeat: Math.max(1, Number(p.repeat) || 1) });
+
+      const globalNormalized = (store.phrases || DEFAULT_PHRASES).map(p =>
+        typeof p === "string" ? { text: p, repeat: 1 } : { text: p.text, repeat: Math.max(1, Number(p.repeat) || 1) }
+      );
+      let eff = list.length ? [...list] : [...globalNormalized];
+      if (targetUser && list.length > 0 && targetUser.appendGlobalPhrases) {
+        eff = [...list, ...globalNormalized];
+      }
+
+      const previewSequence = [];
+      for (const item of eff) {
+        for (let r = 0; r < item.repeat; r++) {
+          previewSequence.push(item.text);
+        }
+      }
 
       return `
         <div class="card stack">
@@ -2517,14 +2550,27 @@
             </select>
           </div>
 
-          <p class="small muted">في المحاضرات الفردية بتظهر بالترتيب، وفي امتحان كل الصور كل جملة بتتكرر مرتين قبل ما تنقل للي بعدها، وآخر جملة بتفضل تتكرر في باقي الغلطات.</p>
+          ${targetUser ? `
+            <div class="row-between" style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg)">
+              <div>
+                <strong class="small">كمل بالجمل العامة بعد ما جُمله تخلص؟</strong>
+                <div class="small muted">${targetUser.appendGlobalPhrases ? "مفعّل: بعد جُمله الخاصة هتظهر الجمل العامة" : "مقفول: هيكرر آخر جملة خاصة ليه بس"}</div>
+              </div>
+              <button class="btn btn-sm ${targetUser.appendGlobalPhrases ? "btn-primary" : ""}" id="toggle-append-global-btn">
+                ${targetUser.appendGlobalPhrases ? "مفعّل ✓" : "مقفول"}
+              </button>
+            </div>
+          ` : ""}
+
+          <p class="small muted">تقدر تحدد عدد مرات تكرار كل جملة (مثلاً 2x أو 3x) قبل ما ينقل للجملة اللي بعدها.</p>
 
           <div class="stack-sm">
             ${list.length === 0 ? `<p class="small muted">مفيش جمل مخصصة هنا (هيستخدم الجمل العامة).</p>` : ""}
             ${list.map((p, i) => `
               <div class="row">
                 <span class="mono small muted">#${toArabicDigits(i + 1)}</span>
-                <input type="text" data-phrase-edit="${i}" value="${escapeHtml(p)}" />
+                <input type="text" data-phrase-edit="${i}" value="${escapeHtml(p.text)}" />
+                <button class="btn btn-sm mono" data-phrase-rep="${i}" title="عدد مرات التكرار">${toArabicDigits(p.repeat)}x</button>
                 <button class="btn btn-sm" data-phrase-up="${i}" ${i === 0 ? "disabled" : ""}>↑</button>
                 <button class="btn btn-sm btn-danger" data-phrase-del="${i}">✕</button>
               </div>
@@ -2537,14 +2583,72 @@
           </div>
 
           <div class="stack-sm" style="padding-top:8px;border-top:1px solid var(--border)">
-            <strong class="small">معاينة الترتيب (في امتحان كل الصور بتتكرر مرتين):</strong>
-            ${Array.from({ length: Math.min(eff.length * 2 + 1, 8) }).map((_, i) => {
-              const step = Math.floor(i / 2);
-              const txt = eff[Math.min(step, eff.length - 1)] || "—";
-              const isPinned = step >= eff.length - 1 && eff.length > 0;
-              return `<div class="phrase-callout small">غلطة #${toArabicDigits(i + 1)}: ${escapeHtml(txt)} ${isPinned ? `<span class="badge badge-accent" style="margin-right:6px">تتكرر</span>` : ""}</div>`;
+            <strong class="small">معاينة الترتيب الفعلي للغلطات (${toArabicDigits(previewSequence.length)} خطوة):</strong>
+            ${previewSequence.map((txt, i) => {
+              const isPinned = i === previewSequence.length - 1;
+              return `<div class="phrase-callout small">غلطة #${toArabicDigits(i + 1)}: ${escapeHtml(txt)} ${isPinned ? `<span class="badge badge-accent" style="margin-right:6px">تتكرر للباقي</span>` : ""}</div>`;
             }).join("")}
           </div>
+        </div>
+      `;
+    }
+
+    function renderAdminKeyTab() {
+      const filtered = unlockedItems.filter(it =>
+        !ui.adminSearch ||
+        it.answer.toLowerCase().includes(ui.adminSearch.toLowerCase()) ||
+        it.lecture.toLowerCase().includes(ui.adminSearch.toLowerCase()) ||
+        it.id.toLowerCase().includes(ui.adminSearch.toLowerCase())
+      );
+
+      return `
+        <div class="card stack">
+          <div class="stack-sm" style="background:var(--accent-dim);border:1px solid var(--accent);padding:12px;border-radius:10px">
+            <strong>استخراج صور ملف الـ PDF تلقائياً (revision_2024 handout 1.pdf)</strong>
+            <p class="small muted">اختار ملف الـ PDF من جهازك وهيقص الصور الحقيقية من الشرائح (من غير العناوين) ويرفعها للسحابة مقسمة عشان الكل يشوفها.</p>
+            <label class="btn btn-primary" style="cursor:pointer">
+              اختار ملف الـ PDF لاستخراج الصور
+              <input type="file" id="extract-pdf-inp" accept="application/pdf,.pdf" class="hidden" />
+            </label>
+            ${ui.pdfProgress ? `<p class="small mono" style="color:var(--accent);font-weight:700">${escapeHtml(ui.pdfProgress)}</p>` : ""}
+          </div>
+
+          <button class="btn btn-primary" id="add-new-question-btn">+ إضافة سؤال جديد بصورة من جهازك</button>
+
+          <div class="row-between">
+            <span class="badge badge-accent">${toArabicDigits(unlockedItems.length)} صورة داخلة الكويز</span>
+            <label class="btn btn-sm" style="cursor:pointer">
+              ارفع مفتاح JSON
+              <input type="file" id="upload-key-json" accept=".json,application/json" class="hidden" />
+            </label>
+          </div>
+          <input type="text" id="key-search" value="${escapeHtml(ui.adminSearch)}" placeholder="ابحث باسم المرض أو المحاضرة أو رقم السؤال..." />
+        </div>
+
+        <div class="stack-sm">
+          ${filtered.map(it => `
+            <div class="card card-tight stack-sm">
+              <div class="row">
+                <img src="${it.img}" style="width:64px;height:48px;object-fit:cover;border-radius:8px;border:1px solid var(--border)" />
+                <div style="flex:1">
+                  <div class="row-between">
+                    <span class="mono small muted">${escapeHtml(it.id)} (p.${it.pdfPage || "-"})</span>
+                    <span class="small muted ltr">${escapeHtml(it.lecture)}</span>
+                  </div>
+                  <strong class="ltr">${escapeHtml(it.answer)}</strong>
+                  <div class="small muted ltr">Aliases: ${(it.aliases || []).join(", ") || "—"}</div>
+                </div>
+              </div>
+              <div class="row" style="flex-wrap:wrap">
+                <button class="btn btn-sm" data-edit-item="${it.id}">تعديل</button>
+                <label class="btn btn-sm" style="cursor:pointer">
+                  تغيير الصورة
+                  <input type="file" accept="image/*" data-replace-img="${it.id}" class="hidden" />
+                </label>
+                <button class="btn btn-sm btn-danger" data-del-item="${it.id}">حذف</button>
+              </div>
+            </div>
+          `).join("")}
         </div>
       `;
     }
@@ -2685,11 +2789,11 @@
         <div class="card stack">
           <div class="row-between">
             <div>
-              <strong>إظهار الرابطة للاعبين</strong>
+              <strong>إظهار الرانك للاعبين</strong>
               <div class="small muted">اقفلها لو مش عايز الترتيب يبان</div>
             </div>
             <button class="btn btn-sm ${store.showLeaderboard ? "btn-primary" : ""}" id="toggle-lb-vis">
-              ${store.showLeaderboard ? "ظاهرة" : "مخفية"}
+              ${store.showLeaderboard ? "ظاهر" : "مخفي"}
             </button>
           </div>
 
@@ -2945,6 +3049,18 @@
           render();
         };
 
+        const toggleAppendBtn = document.getElementById("toggle-append-global-btn");
+        if (toggleAppendBtn) {
+          toggleAppendBtn.onclick = () => {
+            const u = store.users.find(x => x.name === ui.selectedStudentForPhrases);
+            if (!u) return;
+            u.appendGlobalPhrases = !u.appendGlobalPhrases;
+            saveStore(true, false);
+            notifySave();
+            render();
+          };
+        }
+
         const getTargetList = () => {
           const u = store.users.find(x => x.name === ui.selectedStudentForPhrases);
           if (u) {
@@ -2957,7 +3073,7 @@
         document.getElementById("add-phrase-btn").onclick = () => {
           const val = document.getElementById("new-phrase-inp").value.trim();
           if (!val) return;
-          getTargetList().push(val);
+          getTargetList().push({ text: val, repeat: 1 });
           saveStore(true, false);
           notifySave();
           render();
@@ -2966,7 +3082,22 @@
         document.querySelectorAll("[data-phrase-edit]").forEach(inp => {
           inp.onchange = () => {
             const i = Number(inp.getAttribute("data-phrase-edit"));
-            getTargetList()[i] = inp.value;
+            const arr = getTargetList();
+            const cur = typeof arr[i] === "string" ? { text: arr[i], repeat: 1 } : arr[i];
+            arr[i] = { text: inp.value, repeat: cur.repeat || 1 };
+            saveStore(true, false);
+            notifySave();
+            render();
+          };
+        });
+
+        document.querySelectorAll("[data-phrase-rep]").forEach(btn => {
+          btn.onclick = () => {
+            const i = Number(btn.getAttribute("data-phrase-rep"));
+            const arr = getTargetList();
+            const cur = typeof arr[i] === "string" ? { text: arr[i], repeat: 1 } : arr[i];
+            const nextRep = (cur.repeat || 1) >= 5 ? 1 : (cur.repeat || 1) + 1;
+            arr[i] = { text: cur.text, repeat: nextRep };
             saveStore(true, false);
             notifySave();
             render();
@@ -2997,7 +3128,7 @@
         });
       }
 
-      // Tab 4: Key & Images + PDF Extractor + Add New Question
+      // Tab 4: Key & Images + PDF Extractor + Add New Question + Delete Question
       if (ui.adminTab === "key") {
         const pdfInp = document.getElementById("extract-pdf-inp");
         if (pdfInp) {
@@ -3187,6 +3318,27 @@
               notifySave();
               render();
             };
+          };
+        });
+
+        document.querySelectorAll("[data-del-item]").forEach(btn => {
+          btn.onclick = async () => {
+            const id = btn.getAttribute("data-del-item");
+            const idx = unlockedItems.findIndex(x => x.id === id);
+            if (idx === -1) return;
+            const ok = await showConfirmModal({
+              title: "حذف السؤال؟",
+              body: `متأكد إنك عايز تمسح "${unlockedItems[idx].answer}" من الكويز نهائياً؟`,
+              confirmText: "حذف السؤال",
+              danger: true
+            });
+            if (ok) {
+              unlockedItems.splice(idx, 1);
+              store.keyBlob = obfuscatePayload({ version: SCHEMA_VERSION, items: unlockedItems });
+              saveStore(true, true);
+              toast("تم حذف السؤال.");
+              render();
+            }
           };
         });
       }
