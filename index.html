@@ -1633,17 +1633,8 @@
       bindGlobalThemeToggle();
     }
 
-    function renderModeBadge() {
-      if (storageBlocked) {
-        return `<span class="badge badge-danger">المتصفح مانع التخزين — افتح الملف من كروم</span>`;
-      }
-      if (!cloud.enabled) {
-        return "";
-      }
-      return cloud.synced
-        ? `<span class="badge badge-accent">اتزامن</span>`
-        : `<span class="badge">اتحفظ على الجهاز بس</span>`;
-    }
+        function renderModeBadge() { return ""; }
+    
 
     /* --- 10.1 FIRST-RUN SETUP --- */
     function renderSetupScreen() {
