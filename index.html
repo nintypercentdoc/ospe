@@ -970,11 +970,15 @@
 
     function initCloud() {
       try {
-        const rawConfig = typeof window.__firebase_config !== "undefined" ? window.__firebase_config : null;
-        if (!rawConfig) {
-          cloud.synced = true;
-          return;
-        }
+        const DEFAULT_FIREBASE_CONFIG = {
+          apiKey: "AIzaSyAHMZFF4bvfkQ81UjHmivWdIQK9POc_3aY",
+          authDomain: "nms-derma-quiz.firebaseapp.com",
+          projectId: "nms-derma-quiz",
+          storageBucket: "nms-derma-quiz.firebasestorage.app",
+          messagingSenderId: "745884567524",
+          appId: "1:745884567524:web:1310de263049d9b575a9f1"
+        };
+        const rawConfig = typeof window.__firebase_config !== "undefined" ? window.__firebase_config : DEFAULT_FIREBASE_CONFIG;
         const cfg = typeof rawConfig === "string" ? JSON.parse(rawConfig) : rawConfig;
         if (!cfg || !cfg.apiKey) {
           cloud.synced = true;
