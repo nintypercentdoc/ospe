@@ -4,32 +4,13 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
   <title>Derma Visual Quiz</title>
-  <!--
-  =============================================================================
-  DEPLOYMENT & SETUP GUIDE — DERMA VISUAL QUIZ
-  =============================================================================
-  1. LOCAL / OFFLINE MODE (Phone File Viewer / content:// / file://):
-     - Works out of the box with zero internet.
-     - On first launch, enter the Owner Name and a Password (min 4 chars) twice.
-     - All 114 dermatology questions, lectures, phrases, and exam timer dates
-       are pre-seeded and persisted in localStorage.
-     - To load the real clinical photos from your PDF handout:
-       Open Admin Panel -> "الصور والمفتاح" -> click "اختار ملف الـ PDF لاستخراج الصور تلقائياً"
-       and pick `revision_2024 handout 1.pdf`. It will automatically crop the lesion
-       images (hiding the slide titles) and bind them to the 114 questions!
-
-  2. CLOUD MODE (GitHub Pages + Firebase):
-     - Create a project at https://console.firebase.google.com/
-     - Enable Authentication -> Sign-in method -> Anonymous (Enabled).
-     - Enable Firestore Database -> Start in production mode.
-     - Copy your web app's firebaseConfig object and paste it into
-       `FIREBASE_CONFIG` right below in the <script type="module"> block.
-     - Go to Firebase Console -> Authentication -> Settings -> Authorized domains
-       and add your GitHub Pages domain (e.g., `yourname.github.io`).
-     - Upload this single `index.html` file to your GitHub repository and
-       enable GitHub Pages (Settings -> Pages -> Deploy from main branch).
-  =============================================================================
-  -->
+  <!-- Load PDF.js globally for reliable mobile PDF extraction -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script>
+    if (window.pdfjsLib) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+    }
+  </script>
   <style>
     :root {
       --bg: #000000;
@@ -626,9 +607,8 @@
     /* =========================================================================
        1. CONFIGURATION & CONSTANTS
        ========================================================================= */
-    const SCHEMA_VERSION = "2026-12-10-final";
+    const SCHEMA_VERSION = "2026-12-10-chunked";
 
-    // Firebase Web App configuration
     const FIREBASE_CONFIG = {
       apiKey: "AIzaSyAHMZFF4bvfkQ81UjHmivWdIQK9POc_3aY",
       authDomain: "nms-derma-quiz.firebaseapp.com",
@@ -663,7 +643,7 @@
     ];
 
     /* =========================================================================
-       1.5 SOUND EFFECTS ENGINE (WEB AUDIO API — ZERO EXTERNAL FILES)
+       1.5 SOUND EFFECTS ENGINE (WEB AUDIO API)
        ========================================================================= */
     let audioCtx = null;
     function getAudioCtx() {
@@ -722,7 +702,7 @@
     }
 
     /* =========================================================================
-       2. CLINICAL ILLUSTRATION GENERATOR + PDF SLIDE EXTRACTOR (114 ITEMS)
+       2. CLINICAL ILLUSTRATION GENERATOR + 114 ITEMS SEED
        ========================================================================= */
     function makeLesionURI(idx, lecture, motif, palette) {
       const [bg, skin, lesion, accent] = palette;
@@ -782,7 +762,6 @@
     };
 
     const RAW_SLIDES = [
-      // Configuration & Morphology (12 items)
       ["Configuration", "Zosteriform configuration", ["Zosteriform", "Dermatomal configuration"], "linear", "config", 3],
       ["Configuration", "Annular configuration", ["Annular", "Ring shaped lesion"], "annular", "config", 3],
       ["Configuration", "Arcuate configuration", ["Arcuate", "Partial ring"], "annular", "config", 4],
@@ -796,7 +775,6 @@
       ["Configuration", "Circinate configuration", ["Circinate"], "annular", "config", 11],
       ["Configuration", "Confluent configuration", ["Confluent"], "plaque", "config", 12],
 
-      // Bacterial Infections (21 items)
       ["Bacterial Infections", "Impetigo contagiosa", ["Ordinary impetigo", "Non-bullous impetigo", "Impetigo"], "grouped", "bacterial", 13],
       ["Bacterial Infections", "Impetigo contagiosa", ["Ordinary impetigo", "Honey-colored crusts"], "grouped", "bacterial", 14],
       ["Bacterial Infections", "Impetigo contagiosa", ["Ordinary impetigo", "Perioral impetigo"], "grouped", "bacterial", 15],
@@ -819,7 +797,6 @@
       ["Bacterial Infections", "Erysipelas", ["Bullous erysipelas"], "plaque", "bacterial", 31],
       ["Bacterial Infections", "Erythrasma", ["Corynebacterium minutissimum", "Axillary erythrasma"], "plaque", "bacterial", 32],
 
-      // Viral Infections (21 items)
       ["Viral Infections", "Herpes simplex", ["HSV", "Herpes simplex virus"], "grouped", "viral", 34],
       ["Viral Infections", "Herpes simplex", ["HSV", "Herpetic gingivostomatitis", "Herpes labialis"], "grouped", "viral", 35],
       ["Viral Infections", "Herpes simplex", ["HSV", "Ocular herpes simplex"], "grouped", "viral", 36],
@@ -842,7 +819,6 @@
       ["Viral Infections", "Molluscum contagiosum", ["Umbilicated papules"], "grouped", "viral", 52],
       ["Viral Infections", "Molluscum contagiosum", ["Molluscum"], "grouped", "viral", 53],
 
-      // Fungal Infections (26 items)
       ["Fungal Infections", "Tinea capitis", ["Scaly ringworm", "Ringworm of the scalp"], "scalp", "fungal", 55],
       ["Fungal Infections", "Tinea capitis", ["Scaly ringworm", "Gray patch tinea capitis"], "scalp", "fungal", 56],
       ["Fungal Infections", "Black-dot tinea capitis", ["Tinea capitis", "Black-dot ringworm"], "scalp", "fungal", 57],
@@ -870,11 +846,9 @@
       ["Fungal Infections", "Napkin candidiasis", ["Candidal diaper dermatitis", "Diaper candidiasis"], "plaque", "fungal", 79],
       ["Fungal Infections", "Oral candidiasis", ["Thrush", "Oral thrush", "Moniliasis"], "plaque", "fungal", 80],
 
-      // Parasitic Infestations (2 items)
       ["Parasitic Infestations", "Pediculosis capitis", ["Head lice", "Nits"], "scalp", "parasitic", 82],
       ["Parasitic Infestations", "Pediculosis capitis", ["Head lice", "Pediculosis"], "scalp", "parasitic", 83],
 
-      // Papulosquamous Disorders (10 items)
       ["Papulosquamous", "Psoriasis vulgaris", ["Plaque psoriasis", "Psoriasis"], "plaque", "papulo", 84],
       ["Papulosquamous", "Psoriasis vulgaris", ["Plaque psoriasis", "Psoriasis"], "plaque", "papulo", 85],
       ["Papulosquamous", "Psoriasis vulgaris", ["Psoriasis", "Nail psoriasis"], "plaque", "papulo", 86],
@@ -886,7 +860,6 @@
       ["Papulosquamous", "Pityriasis rosea", ["Pityriasis rosea of Gibert", "Christmas tree rash"], "grouped", "papulo", 92],
       ["Papulosquamous", "Pityriasis rosea", ["Herald patch", "Pityriasis rosea"], "annular", "papulo", 93],
 
-      // Pigmentary Disorders (7 items)
       ["Pigmentary Disorders", "Vitiligo", ["Acrofacial vitiligo", "Leukoderma"], "depigmented", "pigment", 95],
       ["Pigmentary Disorders", "Vitiligo", ["Acral vitiligo"], "depigmented", "pigment", 96],
       ["Pigmentary Disorders", "Vitiligo", ["Focal vitiligo"], "depigmented", "pigment", 97],
@@ -895,21 +868,18 @@
       ["Pigmentary Disorders", "Melasma", ["Chloasma", "Mask of pregnancy"], "plaque", "pigment", 100],
       ["Pigmentary Disorders", "Melasma", ["Chloasma", "Malar melasma"], "plaque", "pigment", 101],
 
-      // Acne & Sebaceous Disorders (5 items)
       ["Acne & Sebaceous", "Acne vulgaris", ["Acne", "Polymorphic acne"], "grouped", "acne", 102],
       ["Acne & Sebaceous", "Comedonal acne", ["Closed comedones", "Whiteheads", "Open comedones", "Blackheads"], "grouped", "acne", 103],
       ["Acne & Sebaceous", "Pustular acne", ["Acne pustules", "Inflammatory acne"], "grouped", "acne", 104],
       ["Acne & Sebaceous", "Acne vulgaris", ["Facial acne vulgaris"], "grouped", "acne", 105],
       ["Acne & Sebaceous", "Acne vulgaris", ["Moderate acne vulgaris"], "grouped", "acne", 106],
 
-      // Hair Disorders (5 items)
       ["Hair Disorders", "Alopecia areata", ["Patchy alopecia areata", "Spot baldness"], "scalp", "hair", 108],
       ["Hair Disorders", "Alopecia areata", ["Ophiasis", "Multilocular alopecia areata"], "scalp", "hair", 109],
       ["Hair Disorders", "Alopecia totalis", ["Alopecia areata totalis"], "scalp", "hair", 110],
       ["Hair Disorders", "Androgenic alopecia", ["Androgenetic alopecia", "Male pattern baldness"], "scalp", "hair", 111],
       ["Hair Disorders", "Alopecia universalis", ["Total body hair loss"], "scalp", "hair", 112],
 
-      // Allergic & Hypersensitivity Diseases (9 items)
       ["Allergic Skin Diseases", "Dyshidrotic eczema", ["Pompholyx", "Dyshydrotic eczema", "Acute vesicular hand eczema"], "grouped", "allergic", 114],
       ["Allergic Skin Diseases", "Pityriasis alba", ["Facial pityriasis alba"], "depigmented", "allergic", 115],
       ["Allergic Skin Diseases", "Pityriasis alba", ["Hypopigmented patch on cheek"], "depigmented", "allergic", 116],
@@ -935,7 +905,7 @@
     });
 
     /* =========================================================================
-       3. KEY OBFUSCATION / ENCRYPTION FOR LOCAL MODE
+       3. KEY OBFUSCATION & HASHING
        ========================================================================= */
     const OBF_SALT = "DermaVQ_2026_CairoMed_#91";
     function obfuscatePayload(obj) {
@@ -982,7 +952,7 @@
     }
 
     /* =========================================================================
-       4. APPLICATION STATE & PERSISTENCE
+       4. APPLICATION STATE & CHUNKED CLOUD STORAGE (AVOIDS 1MB FIRESTORE LIMIT!)
        ========================================================================= */
     let storageBlocked = false;
     function safeGetStorage(key) {
@@ -1037,15 +1007,15 @@
     let store = loadStore();
     let unlockedItems = (deobfuscatePayload(store.keyBlob)?.items) || INITIAL_ITEMS;
 
-    function saveStore(syncCloud = true) {
+    function saveStore(syncCloud = true, syncItems = false) {
       safeSetStorage(STORAGE_KEY, JSON.stringify(store));
       if (syncCloud && cloud.enabled && cloud.ready) {
-        pushCloudState().catch(() => {});
+        pushCloudState(syncItems).catch(() => {});
       }
     }
 
     /* =========================================================================
-       5. FIREBASE CLOUD ADAPTER
+       5. FIREBASE CLOUD ADAPTER (CHUNKED BY LECTURE/BATCH SO IT NEVER EXCEEDS 1MB)
        ========================================================================= */
     const isHttpProtocol = location.protocol === "http:" || location.protocol === "https:";
     const hasFirebaseConfig = Boolean(FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId);
@@ -1088,6 +1058,55 @@
       return collection(cloud.db, "artifacts", APP_ID, "public", "data", colName);
     }
 
+    // Split items into 10 small chunks (12 items per doc) so each Firestore doc stays < 350KB
+    async function pushChunkedAnswerKey() {
+      if (!cloud.ready || !cloud.uid) return;
+      const CHUNK_SIZE = 12;
+      const totalChunks = Math.ceil(unlockedItems.length / CHUNK_SIZE);
+      const updatedStamp = Date.now();
+
+      for (let c = 0; c < totalChunks; c++) {
+        const slice = unlockedItems.slice(c * CHUNK_SIZE, (c + 1) * CHUNK_SIZE);
+        const blob = obfuscatePayload({ items: slice });
+        await setDoc(cloudDoc("answerKeyChunks", `chunk_${c}`), {
+          index: c,
+          totalChunks,
+          blob,
+          updatedAt: updatedStamp
+        });
+      }
+      await setDoc(cloudDoc("answerKey", "meta"), {
+        totalChunks,
+        totalItems: unlockedItems.length,
+        updatedAt: updatedStamp
+      });
+    }
+
+    async function pullChunkedAnswerKey() {
+      if (!cloud.ready || !cloud.uid) return;
+      try {
+        const snap = await getDocs(cloudCol("answerKeyChunks"));
+        if (snap.empty) return;
+        const chunks = [];
+        snap.forEach(d => chunks.push(d.data()));
+        chunks.sort((a, b) => a.index - b.index);
+        const merged = [];
+        for (const ch of chunks) {
+          const dec = deobfuscatePayload(ch.blob);
+          if (dec && Array.isArray(dec.items)) {
+            merged.push(...dec.items);
+          }
+        }
+        if (merged.length > 0) {
+          unlockedItems = merged;
+          store.keyBlob = obfuscatePayload({ version: SCHEMA_VERSION, items: unlockedItems });
+          store.lectures = Array.from(new Set(unlockedItems.map(x => x.lecture)));
+          safeSetStorage(STORAGE_KEY, JSON.stringify(store));
+          render();
+        }
+      } catch (e) {}
+    }
+
     function attachCloudListeners() {
       if (!cloud.ready || !cloud.uid) return;
       onSnapshot(cloudDoc("settings", "main"), (snap) => {
@@ -1108,15 +1127,9 @@
         }
       }, () => {});
 
-      onSnapshot(cloudDoc("answerKey", "main"), (snap) => {
-        if (snap.exists() && snap.data().keyBlob) {
-          store.keyBlob = snap.data().keyBlob;
-          const dec = deobfuscatePayload(store.keyBlob);
-          if (dec && Array.isArray(dec.items)) {
-            unlockedItems = dec.items;
-          }
-          safeSetStorage(STORAGE_KEY, JSON.stringify(store));
-          render();
+      onSnapshot(cloudDoc("answerKey", "meta"), (snap) => {
+        if (snap.exists()) {
+          pullChunkedAnswerKey();
         }
       }, () => {});
 
@@ -1139,7 +1152,7 @@
       }, () => {});
     }
 
-    async function pushCloudState() {
+    async function pushCloudState(syncItems = false) {
       if (!cloud.ready || !cloud.uid) return;
       await setDoc(cloudDoc("settings", "main"), {
         ownerName: store.ownerName,
@@ -1157,7 +1170,9 @@
       const currentUser = getCurrentUser();
       if (currentUser && currentUser.isAdmin) {
         await setDoc(cloudDoc("admins", cloud.uid), { name: currentUser.name, active: true }, { merge: true });
-        await setDoc(cloudDoc("answerKey", "main"), { keyBlob: store.keyBlob, version: SCHEMA_VERSION }, { merge: true });
+        if (syncItems) {
+          await pushChunkedAnswerKey();
+        }
       }
       cloud.synced = true;
     }
@@ -1219,8 +1234,6 @@
       return String(s || "").trim().replace(/\s+/g, " ").toLowerCase();
     }
 
-    // In full-deck mode ("ALL"), repeat each phrase twice before moving to the next,
-    // and pin the last phrase once reached.
     function getMistakePhraseForUser(user, mistakeZeroIndex, isAllQuestions = false) {
       const activePhrases = (user && user.customPhrases && user.customPhrases.length > 0)
         ? user.customPhrases
@@ -1295,7 +1308,7 @@
     }
 
     /* =========================================================================
-       7. WRITTEN ANSWER TOLERANT GRADING (LEVENSHTEIN + ALIASES)
+       7. WRITTEN ANSWER TOLERANT GRADING
        ========================================================================= */
     function cleanMedicalTerm(str) {
       return String(str || "")
@@ -1371,7 +1384,7 @@
     }
 
     /* =========================================================================
-       8. QUIZ ENGINE (SOUND + IMMEDIATE WRONG PHRASE + MANUAL NEXT ON WRONG)
+       8. QUIZ ENGINE
        ========================================================================= */
     function shuffleArray(arr) {
       const a = [...arr];
@@ -1633,12 +1646,10 @@
       bindGlobalThemeToggle();
     }
 
-        function renderModeBadge() { return ""; }
-    
+    function renderModeBadge() { return ""; }
 
     /* --- 10.1 FIRST-RUN SETUP --- */
     function renderSetupScreen() {
-      const badge = renderModeBadge();
       return `
         <div class="topbar">
           <span class="badge badge-accent">إعداد أول مرة</span>
@@ -1664,7 +1675,6 @@
           <p id="setup-err" class="small" style="color:var(--danger)"></p>
           <button class="btn btn-primary" id="setup-submit">ابدأ الموقع</button>
         </div>
-        ${badge ? `<div class="row" style="justify-content:center">${badge}</div>` : ""}
       `;
     }
 
@@ -1699,17 +1709,16 @@
           customWelcome: ""
         }];
         safeSetStorage(SESSION_KEY, name);
-        saveStore(true);
+        saveStore(true, false);
         ui.screen = "welcome";
         toast("أهلاً بيك يا دكتور! تم تفعيل حساب الأدمن.");
         render();
       };
     }
 
-    /* --- 10.2 LOGIN SCREEN --- */
+    /* --- 10.2 LOGIN SCREEN (CLEAN — ADMIN CONTROLS PASSWORD RESETS) --- */
     function renderLoginScreen() {
       const step = ui.loginStep;
-      const badge = renderModeBadge();
       return `
         <div class="topbar">
           <span class="badge">${escapeHtml(store.siteSubtitle)}</span>
@@ -1747,20 +1756,6 @@
             </div>
           ` : ""}
 
-          ${step === "forgot_password" ? `
-            <div class="phrase-callout small">
-              تقدر تعمل باسورد جديد دلوقتي من غير ما نتيجتك في الرابطة أو أي حاجة ليك تضيع.
-            </div>
-            <div>
-              <label class="field-label" for="login-reset-p1">الباسورد الجديد</label>
-              <input id="login-reset-p1" type="password" placeholder="٤ حروف على الأقل" autofocus />
-            </div>
-            <div>
-              <label class="field-label" for="login-reset-p2">أكّد الباسورد الجديد</label>
-              <input id="login-reset-p2" type="password" placeholder="••••" />
-            </div>
-          ` : ""}
-
           ${ui.loginError ? `<p class="small" style="color:var(--danger);font-weight:700">${escapeHtml(ui.loginError)}</p>` : ""}
 
           <div class="stack-sm">
@@ -1768,16 +1763,11 @@
               ${step === "name" ? "متابعة" : (step === "password" ? "دخول" : "حفظ الباسورد ودخول")}
             </button>
 
-            ${step === "password" ? `
-              <button class="btn btn-sm" style="width:100%" id="login-forgot-btn">نسيت الباسورد؟ اعمل واحد جديد (تقدمك محفوظ)</button>
-            ` : ""}
-
             ${step !== "name" ? `<button class="btn-ghost small" style="width:100%" id="login-reset-step">تغيير الاسم</button>` : ""}
           </div>
         </div>
 
         <div class="footer-nav">
-          ${badge}
           <button class="btn-ghost small" id="login-how">إزاي الموقع بيشتغل</button>
         </div>
       `;
@@ -1793,20 +1783,6 @@
         resetBtn.onclick = () => {
           ui.loginStep = "name";
           ui.loginError = "";
-          render();
-        };
-      }
-      const forgotBtn = document.getElementById("login-forgot-btn");
-      if (forgotBtn) {
-        forgotBtn.onclick = () => {
-          const found = store.users.find(u => normalizeName(u.name) === normalizeName(ui.loginName));
-          if (found && (found.isAdmin || found.isPrimary)) {
-            ui.loginError = "حساب الأدمن مينفعش يتصفر من هنا — المالك الأساسي يقدر يصفره من الإعدادات.";
-            render();
-            return;
-          }
-          ui.loginError = "";
-          ui.loginStep = "forgot_password";
           render();
         };
       }
@@ -1844,11 +1820,9 @@
           return;
         }
 
-        if (ui.loginStep === "set_password" || ui.loginStep === "forgot_password") {
-          const id1 = ui.loginStep === "set_password" ? "login-new-p1" : "login-reset-p1";
-          const id2 = ui.loginStep === "set_password" ? "login-new-p2" : "login-reset-p2";
-          const p1 = document.getElementById(id1).value;
-          const p2 = document.getElementById(id2).value;
+        if (ui.loginStep === "set_password") {
+          const p1 = document.getElementById("login-new-p1").value;
+          const p2 = document.getElementById("login-new-p2").value;
           if (p1.length < 4) {
             ui.loginError = "الباسورد ٤ حروف على الأقل.";
             render();
@@ -1860,11 +1834,11 @@
             return;
           }
           found.passwordHash = await hashSecret(p1);
-          saveStore(true);
+          saveStore(true, false);
           safeSetStorage(SESSION_KEY, found.name);
           ui.loginStep = "name";
           ui.screen = "welcome";
-          toast("تم تحديث الباسورد وتقدمك محفوظ زي ما هو ✓");
+          toast("تم حفظ الباسورد ✓");
           render();
           return;
         }
@@ -1885,7 +1859,7 @@
       };
 
       document.getElementById("login-next").onclick = handleNext;
-      document.querySelectorAll("#login-name, #login-pass, #login-new-p2, #login-reset-p2").forEach(inp => {
+      document.querySelectorAll("#login-name, #login-pass, #login-new-p2").forEach(inp => {
         inp.addEventListener("keydown", e => {
           if (e.key === "Enter") handleNext();
         });
@@ -2026,7 +2000,7 @@
       };
     }
 
-    /* --- 10.4 QUIZ SCREEN (IMMEDIATE PHRASE + MANUAL NEXT BUTTON ON WRONG) --- */
+    /* --- 10.4 QUIZ SCREEN --- */
     function renderQuizScreen() {
       const qz = ui.quiz;
       const total = qz.questions.length;
@@ -2363,7 +2337,7 @@
         <div class="card stack">
           <div>
             <h3>١. الدخول والباسورد</h3>
-            <p class="muted">اللي ماسك الموقع بيضيف أسماء الدفعة الأول. أول مرة تدخل باسمك بتختار باسورد لنفسك (٤ حروف على الأقل)، ولو نسيته تقدر تعمل واحد جديد من صفحة الدخول وتقدمك ونتيجتك في الرابطة محفوظين زي ما هما.</p>
+            <p class="muted">اللي ماسك الموقع بيضيف أسماء الدفعة الأول. أول مرة تدخل باسمك بتختار باسورد لنفسك (٤ حروف على الأقل)، ولو نسيته تقدر تطلب من اللي ماسك الموقع يصفرهولك وتعمل واحد جديد.</p>
           </div>
           <div>
             <h3>٢. المحاضرات وترتيب الصور</h3>
@@ -2589,7 +2563,7 @@
         <div class="card stack">
           <div class="stack-sm" style="background:var(--accent-dim);border:1px solid var(--accent);padding:12px;border-radius:10px">
             <strong>استخراج صور ملف الـ PDF تلقائياً (revision_2024 handout 1.pdf)</strong>
-            <p class="small muted">اختار ملف الـ PDF من جهازك وهيقص الصور الحقيقية من الشرائح (من غير العناوين) ويربطها بالـ ١١٤ سؤال أوتوماتيك.</p>
+            <p class="small muted">اختار ملف الـ PDF من جهازك وهيقص الصور الحقيقية من الشرائح (من غير العناوين) ويرفعها للسحابة مقسمة عشان الكل يشوفها.</p>
             <label class="btn btn-primary" style="cursor:pointer">
               اختار ملف الـ PDF لاستخراج الصور
               <input type="file" id="extract-pdf-inp" accept="application/pdf,.pdf" class="hidden" />
@@ -2749,15 +2723,17 @@
     }
 
     /* =========================================================================
-       11. PDF SLIDE IMAGE EXTRACTOR (CLIENT-SIDE PDF.JS)
+       11. PDF SLIDE IMAGE EXTRACTOR (OPTIMIZED + CHUNKED UPLOAD)
        ========================================================================= */
     async function extractPhotosFromHandoutPDF(file) {
-      ui.pdfProgress = "جاري تحميل محرك قراءة الـ PDF...";
+      ui.pdfProgress = "جاري قراءة ملف الـ PDF...";
       render();
 
       try {
-        const pdfjsLib = await import("https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.min.mjs");
-        pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.4.168/pdf.worker.min.mjs";
+        const pdfjsLib = window.pdfjsLib;
+        if (!pdfjsLib) {
+          throw new Error("PDF.js not loaded");
+        }
 
         const arrayBuf = await file.arrayBuffer();
         const pdf = await pdfjsLib.getDocument({ data: arrayBuf }).promise;
@@ -2769,13 +2745,16 @@
           const pageNum = item.pdfPage || (i + 3);
           if (pageNum > pdf.numPages) continue;
 
-          ui.pdfProgress = `جاري استخراج صورة ${toArabicDigits(i + 1)} من ${toArabicDigits(unlockedItems.length)} (صفحة ${toArabicDigits(pageNum)})...`;
-          if (i % 5 === 0) render();
+          if (i % 6 === 0) {
+            ui.pdfProgress = `جاري استخراج صورة ${toArabicDigits(i + 1)} من ${toArabicDigits(unlockedItems.length)}...`;
+            render();
+            await new Promise(r => setTimeout(r, 10));
+          }
 
           let dataUrl = pageCache.get(pageNum);
           if (!dataUrl) {
             const page = await pdf.getPage(pageNum);
-            const viewport = page.getViewport({ scale: 1.35 });
+            const viewport = page.getViewport({ scale: 1.0 });
             const canvas = document.createElement("canvas");
             const ctx = canvas.getContext("2d");
 
@@ -2794,7 +2773,7 @@
               0, cropTop, canvas.width, canvas.height,
               0, 0, canvas.width, canvas.height
             );
-            dataUrl = canvas.toDataURL("image/jpeg", 0.82);
+            dataUrl = canvas.toDataURL("image/jpeg", 0.72);
             pageCache.set(pageNum, dataUrl);
           }
 
@@ -2803,12 +2782,20 @@
         }
 
         store.keyBlob = obfuscatePayload({ version: SCHEMA_VERSION, items: unlockedItems });
-        saveStore(true);
-        ui.pdfProgress = `تم استخراج وربط ${toArabicDigits(updatedCount)} صورة حقيقية من الملف بنجاح ✓`;
-        toast("تم استخراج كل صور الـ PDF وحفظها!");
+        safeSetStorage(STORAGE_KEY, JSON.stringify(store));
+
+        if (cloud.enabled && cloud.ready) {
+          ui.pdfProgress = "جاري رفع الصور للسحابة مقسمة عشان الكل يشوفها...";
+          render();
+          await pushCloudState(true);
+        }
+
+        ui.pdfProgress = `تم استخراج وحفظ ${toArabicDigits(updatedCount)} صورة حقيقية بنجاح ✓`;
+        toast("تم استخراج ورفع كل صور الـ PDF!");
         render();
       } catch (err) {
-        ui.pdfProgress = "تعذر قراءة ملف الـ PDF. تأكد من الاتصال بالإنترنت أو ارفع الصور يدوياً.";
+        console.error(err);
+        ui.pdfProgress = "حدث خطأ أثناء قراءة الملف: " + (err.message || "تأكد من النت وحاول تاني");
         toast("فشل استخراج صور الـ PDF.");
         render();
       }
@@ -2826,7 +2813,7 @@
         };
       });
 
-      const notifySave = () => toast(cloud.enabled && cloud.ready ? "اتحفظ للكل." : "اتحفظ");
+      const notifySave = () => toast("تم الحفظ");
 
       // Tab 1: Names
       if (ui.adminTab === "names") {
@@ -2849,7 +2836,7 @@
               added++;
             }
           }
-          saveStore(true);
+          saveStore(true, false);
           toast(`تم إضافة ${toArabicDigits(added)} اسم.`);
           render();
         };
@@ -2858,7 +2845,7 @@
           btn.onclick = () => {
             const idx = Number(btn.getAttribute("data-toggle-admin"));
             store.users[idx].isAdmin = !store.users[idx].isAdmin;
-            saveStore(true);
+            saveStore(true, false);
             notifySave();
             render();
           };
@@ -2868,7 +2855,7 @@
           btn.onclick = () => {
             const idx = Number(btn.getAttribute("data-reset-pass"));
             store.users[idx].passwordHash = "";
-            saveStore(true);
+            saveStore(true, false);
             toast("اتمسح الباسورد — هيختار واحد جديد أول ما يدخل وتقدمه محفوظ.");
             render();
           };
@@ -2903,7 +2890,7 @@
             });
             if (ok) {
               store.users.splice(idx, 1);
-              saveStore(true);
+              saveStore(true, false);
               notifySave();
               render();
             }
@@ -2911,7 +2898,7 @@
         });
       }
 
-      // Tab 2: Welcome (Per-user + Global)
+      // Tab 2: Welcome
       if (ui.adminTab === "welcome") {
         document.getElementById("welcome-target-select").onchange = (e) => {
           ui.selectedStudentForWelcome = e.target.value;
@@ -2924,7 +2911,7 @@
             const target = store.users.find(u => u.name === ui.selectedStudentForWelcome);
             if (!target) return;
             target.customWelcome = document.getElementById("user-custom-welcome-inp").value.trim();
-            saveStore(true);
+            saveStore(true, false);
             notifySave();
             render();
           };
@@ -2936,7 +2923,7 @@
             const target = store.users.find(u => u.name === ui.selectedStudentForWelcome);
             if (!target) return;
             target.customWelcome = "";
-            saveStore(true);
+            saveStore(true, false);
             notifySave();
             render();
           };
@@ -2946,7 +2933,7 @@
           store.siteTitle = document.getElementById("adm-site-title").value.trim() || "Derma Visual Quiz";
           store.siteSubtitle = document.getElementById("adm-site-sub").value.trim();
           store.welcomeText = document.getElementById("adm-welcome-text").value;
-          saveStore(true);
+          saveStore(true, false);
           notifySave();
           render();
         };
@@ -2965,7 +2952,7 @@
           const val = document.getElementById("new-phrase-inp").value.trim();
           if (!val) return;
           getList().push(val);
-          saveStore(true);
+          saveStore(true, false);
           notifySave();
           render();
         };
@@ -2974,7 +2961,7 @@
           inp.onchange = () => {
             const idx = Number(inp.getAttribute("data-phrase-edit"));
             getList()[idx] = inp.value.trim();
-            saveStore(true);
+            saveStore(true, false);
             notifySave();
             render();
           };
@@ -2986,7 +2973,7 @@
             const arr = getList();
             if (idx > 0) {
               [arr[idx - 1], arr[idx]] = [arr[idx], arr[idx - 1]];
-              saveStore(true);
+              saveStore(true, false);
               notifySave();
               render();
             }
@@ -2997,7 +2984,7 @@
           btn.onclick = () => {
             const idx = Number(btn.getAttribute("data-phrase-del"));
             getList().splice(idx, 1);
-            saveStore(true);
+            saveStore(true, false);
             notifySave();
             render();
           };
@@ -3023,14 +3010,14 @@
           const file = e.target.files?.[0];
           if (!file) return;
           const reader = new FileReader();
-          reader.onload = () => {
+          reader.onload = async () => {
             try {
               const parsed = JSON.parse(reader.result);
               if (!Array.isArray(parsed.items)) throw new Error("Invalid format");
               unlockedItems = parsed.items;
               store.keyBlob = obfuscatePayload({ version: parsed.version || SCHEMA_VERSION, items: unlockedItems });
               store.lectures = Array.from(new Set(unlockedItems.map(x => x.lecture)));
-              saveStore(true);
+              saveStore(true, true);
               toast(`تم تحديث المفتاح (${toArabicDigits(unlockedItems.length)} صورة).`);
               render();
             } catch (err) {
@@ -3051,7 +3038,7 @@
               if (item) {
                 item.img = reader.result;
                 store.keyBlob = obfuscatePayload({ version: SCHEMA_VERSION, items: unlockedItems });
-                saveStore(true);
+                saveStore(true, true);
                 notifySave();
                 render();
               }
@@ -3094,7 +3081,7 @@
               item.aliases = document.getElementById("ed-ali").value.split(",").map(s => s.trim()).filter(Boolean);
               item.lecture = document.getElementById("ed-lec").value.trim() || item.lecture;
               store.keyBlob = obfuscatePayload({ version: SCHEMA_VERSION, items: unlockedItems });
-              saveStore(true);
+              saveStore(true, true);
               root.innerHTML = "";
               notifySave();
               render();
@@ -3109,7 +3096,7 @@
           const name = document.getElementById("new-lec-name").value.trim();
           if (!name) return;
           if (!store.lectures.includes(name)) store.lectures.push(name);
-          saveStore(true);
+          saveStore(true, false);
           notifySave();
           render();
         };
@@ -3136,7 +3123,7 @@
                 store.lectures = store.lectures.map(l => l === oldName ? newName : l);
                 unlockedItems.forEach(it => { if (it.lecture === oldName) it.lecture = newName; });
                 store.keyBlob = obfuscatePayload({ version: SCHEMA_VERSION, items: unlockedItems });
-                saveStore(true);
+                saveStore(true, true);
                 notifySave();
               }
               root.innerHTML = "";
@@ -3170,7 +3157,7 @@
                 await updateDoc(cloudDoc("appeals", ap.id), { status: "accepted" });
               } catch (e) {}
             }
-            saveStore(false);
+            saveStore(false, false);
             toast("اتقبل التظلم واتعدلت الدرجة.");
             render();
           };
@@ -3187,7 +3174,7 @@
                 await updateDoc(cloudDoc("appeals", ap.id), { status: "rejected" });
               } catch (e) {}
             }
-            saveStore(false);
+            saveStore(false, false);
             toast("اترفض التظلم.");
             render();
           };
@@ -3198,7 +3185,7 @@
       if (ui.adminTab === "settings") {
         document.getElementById("toggle-lb-vis").onclick = () => {
           store.showLeaderboard = !store.showLeaderboard;
-          saveStore(true);
+          saveStore(true, false);
           notifySave();
           render();
         };
@@ -3207,7 +3194,7 @@
           inp.onchange = () => {
             const i = Number(inp.getAttribute("data-ex-name"));
             store.exams[i].name = inp.value.trim();
-            saveStore(true);
+            saveStore(true, false);
             notifySave();
           };
         });
@@ -3215,7 +3202,7 @@
           inp.onchange = () => {
             const i = Number(inp.getAttribute("data-ex-date"));
             store.exams[i].date = inp.value;
-            saveStore(true);
+            saveStore(true, false);
             notifySave();
           };
         });
@@ -3223,14 +3210,14 @@
           btn.onclick = () => {
             const i = Number(btn.getAttribute("data-ex-del"));
             store.exams.splice(i, 1);
-            saveStore(true);
+            saveStore(true, false);
             notifySave();
             render();
           };
         });
         document.getElementById("add-exam-btn").onclick = () => {
           store.exams.push({ id: "ex_" + Date.now(), name: "New Exam", date: "2027-01-10T09:00" });
-          saveStore(true);
+          saveStore(true, false);
           notifySave();
           render();
         };
@@ -3259,7 +3246,7 @@
                 imported.keyBlob = obfuscatePayload({ version: SCHEMA_VERSION, items: unlockedItems });
               }
               store = { ...createDefaultStore(), ...imported };
-              saveStore(true);
+              saveStore(true, true);
               toast("تم استرجاع النسخة الاحتياطية.");
               render();
             } catch (err) {
