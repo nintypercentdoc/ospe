@@ -1058,7 +1058,6 @@
       return collection(cloud.db, "artifacts", APP_ID, "public", "data", colName);
     }
 
-    // Split items into 10 small chunks (12 items per doc) so each Firestore doc stays < 350KB
     async function pushChunkedAnswerKey() {
       if (!cloud.ready || !cloud.uid) return;
       const CHUNK_SIZE = 12;
@@ -1716,7 +1715,7 @@
       };
     }
 
-    /* --- 10.2 LOGIN SCREEN (CLEAN — ADMIN CONTROLS PASSWORD RESETS) --- */
+    /* --- 10.2 LOGIN SCREEN --- */
     function renderLoginScreen() {
       const step = ui.loginStep;
       return `
@@ -2896,6 +2895,108 @@
               render();
             }
           };
+        });
+      }
+
+      // Tab 2: Welcome (Per-user + Global)
+      if (ui.adminTab === "welcome") {
+        document.getElementById("welcome-target-select").onchange = (e) => {
+          ui.selectedStudentForWelcome = e.target.value;
+          render();
+        };
+
+        const savePersonalBtn = document.getElementById("save-user-welcome-btn");
+        if (savePersonalBtn) {
+          savePersonalBtn.onclick = () => {
+            const u = store.users.find(x => x.name === ui.selectedStudentForWelcome);
+            if (!u) return;
+            u.customWelcome = document.getElementById("user-custom-welcome-inp").value.trim();
+            saveStore(true, false);
+            notifySave();
+            render();
+          };
+        }
+
+        const clearPersonalBtn = document.getElementById("clear-user-welcome-btn");
+        if (clearPersonalBtn) {
+          clearPersonalBtn.onclick = () => {
+            const u = store.users.find(x => x.name === ui.selectedStudentForWelcome);
+            if (!u) return;
+            u.customWelcome = "";
+            saveStore(true, false);
+            notifySave();
+            render();
+          };
+        }
+
+        document.getElementById("save-welcome-btn").onclick = () => {
+          store.siteTitle = document.getElementById("adm-site-title").value.trim() || "Derma Visual Quiz";
+          store.siteSubtitle = document.getElementById("adm-site-sub").value.trim();
+          store.welcomeText = document.getElementById("adm-welcome-text").value;
+          saveStore(true, false);
+          notifySave();
+        };
+      }
+
+      // Tab 3: Phrases
+      if (ui.adminTab === "phrases") {
+        document.getElementById("phrase-target-select").onchange = (e) => {
+          ui.selectedStudentForPhrases = e.target.value;
+          render();
+        };
+
+        const getTargetList = () => {
+          const u = store.users.find(x => x.name === ui.selectedStudentForPhrases);
+          if (u) {
+            if (!Array.isArray(u.customPhrases)) u.customPhrases = [];
+            return u.customPhrases;
+          }
+          return store.phrases;
+        };
+
+        document.getElementById("add-phrase-btn").onclick = () => {
+          const val = document.getElementById("new-phrase-inp").value.trim();
+          if (!val) return;
+          getTargetList().push(val);
+          saveStore(true, false);
+          notifySave();
+          render();
+        };
+
+        document.querySelectorAll("[data-phrase-edit]").forEach(inp => {
+          inp.onchange = () => {
+            const i = Number(inp.getAttribute("data-phrase-edit"));
+            getTargetList()[i] = inp.value;
+            saveStore(true, false);
+            notifySave();
+            render();
+          };
+        });
+
+        document.querySelectorAll("[data-phrase-up]").forEach(btn => {
+          btn.onclick = () => {
+            const i = Number(btn.getAttribute("data-phrase-up"));
+            const arr = getTargetList();
+            if (i > 0) {
+              [arr[i - 1], arr[i]] = [arr[i], arr[i - 1]];
+              saveStore(true, false);
+              notifySave();
+              render();
+            }
+          };
+        });
+
+        document.querySelectorAll("[data-phrase-del]").forEach(btn => {
+          btn.onclick = () => {
+            const i = Number(btn.getAttribute("data-phrase-del"));
+            getTargetList().splice(i, 1);
+            saveStore(true, false);
+            notifySave();
+            render();
+          };
+        });
+      }
+
       // Tab 4: Key & Images + PDF Extractor + Add New Question
       if (ui.adminTab === "key") {
         const pdfInp = document.getElementById("extract-pdf-inp");
@@ -2950,7 +3051,6 @@
               if (!file) return;
               const reader = new FileReader();
               reader.onload = () => {
-                // Compress image on canvas so it stays lightweight in Firestore chunks
                 const img = new Image();
                 img.onload = () => {
                   const maxW = 900;
