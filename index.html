@@ -2653,66 +2653,6 @@
       `;
     }
 
-    function renderAdminKeyTab() {
-      const filtered = unlockedItems.filter(it =>
-        !ui.adminSearch ||
-        it.answer.toLowerCase().includes(ui.adminSearch.toLowerCase()) ||
-        it.lecture.toLowerCase().includes(ui.adminSearch.toLowerCase()) ||
-        it.id.toLowerCase().includes(ui.adminSearch.toLowerCase())
-      );
-
-      return `
-        <div class="card stack">
-          <div class="stack-sm" style="background:var(--accent-dim);border:1px solid var(--accent);padding:12px;border-radius:10px">
-            <strong>استخراج صور ملف الـ PDF تلقائياً (revision_2024 handout 1.pdf)</strong>
-            <p class="small muted">اختار ملف الـ PDF من جهازك وهيقص الصور الحقيقية من الشرائح (من غير العناوين) ويرفعها للسحابة مقسمة عشان الكل يشوفها.</p>
-            <label class="btn btn-primary" style="cursor:pointer">
-              اختار ملف الـ PDF لاستخراج الصور
-              <input type="file" id="extract-pdf-inp" accept="application/pdf,.pdf" class="hidden" />
-            </label>
-            ${ui.pdfProgress ? `<p class="small mono" style="color:var(--accent);font-weight:700">${escapeHtml(ui.pdfProgress)}</p>` : ""}
-          </div>
-
-          <button class="btn btn-primary" id="add-new-question-btn">+ إضافة سؤال جديد بصورة من جهازك</button>
-
-          <div class="row-between">
-            <span class="badge badge-accent">${toArabicDigits(unlockedItems.length)} صورة داخلة الكويز</span>
-            <label class="btn btn-sm" style="cursor:pointer">
-              ارفع مفتاح JSON
-              <input type="file" id="upload-key-json" accept=".json,application/json" class="hidden" />
-            </label>
-          </div>
-          <input type="text" id="key-search" value="${escapeHtml(ui.adminSearch)}" placeholder="ابحث باسم المرض أو المحاضرة أو رقم السؤال..." />
-        </div>
-
-        <div class="stack-sm">
-          ${filtered.slice(0, 30).map(it => `
-            <div class="card card-tight stack-sm">
-              <div class="row">
-                <img src="${it.img}" style="width:64px;height:48px;object-fit:cover;border-radius:8px;border:1px solid var(--border)" />
-                <div style="flex:1">
-                  <div class="row-between">
-                    <span class="mono small muted">${escapeHtml(it.id)} (p.${it.pdfPage || "-"})</span>
-                    <span class="small muted ltr">${escapeHtml(it.lecture)}</span>
-                  </div>
-                  <strong class="ltr">${escapeHtml(it.answer)}</strong>
-                  <div class="small muted ltr">Aliases: ${(it.aliases || []).join(", ") || "—"}</div>
-                </div>
-              </div>
-              <div class="row">
-                <button class="btn btn-sm" data-edit-item="${it.id}">تعديل الإجابة / المحاضرة</button>
-                <label class="btn btn-sm" style="cursor:pointer">
-                  تغيير الصورة
-                  <input type="file" accept="image/*" data-replace-img="${it.id}" class="hidden" />
-                </label>
-              </div>
-            </div>
-          `).join("")}
-          ${filtered.length > 30 ? `<p class="small muted" style="text-align:center">ظاهر أول ٣٠ نتيجة — استخدم البحث فوق عشان توصل لأي سؤال من الـ ${toArabicDigits(unlockedItems.length)}.</p>` : ""}
-        </div>
-      `;
-    }
-
     function renderAdminLecturesTab() {
       const lectures = Array.from(new Set([...store.lectures, ...unlockedItems.map(i => i.lecture)]));
       return `
