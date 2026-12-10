@@ -2592,6 +2592,218 @@
         </div>
       `;
     }
+
+    function renderAdminWelcomeTab() {
+      const selectedUser = store.users.find(u => u.name === ui.selectedStudentForWelcome) || null;
+      return `
+        <div class="card stack">
+          <div>
+            <h3>رسالة ترحيب خاصة لشخص معين</h3>
+            <p class="small muted">لما الشخص ده يفتح حسابه، رسالته الخاصة بتظهر في مربع مميز كبير فوق في الصفحة الرئيسية.</p>
+          </div>
+          <div>
+            <label class="field-label">اختار الشخص</label>
+            <select id="welcome-target-select">
+              <option value="">-- اختر طالب/دكتور لكتابة رسالة خاصة ليه --</option>
+              ${store.users.map(u => `
+                <option value="${escapeHtml(u.name)}" ${ui.selectedStudentForWelcome === u.name ? "selected" : ""}>
+                  ${escapeHtml(u.name)} ${u.customWelcome ? "✓" : ""}
+                </option>
+              `).join("")}
+            </select>
+          </div>
+
+          ${selectedUser ? `
+            <div>
+              <label class="field-label">رسالة الترحيب الخاصة لـ ${escapeHtml(selectedUser.name)}</label>
+              <textarea id="user-custom-welcome-inp" placeholder="اكتب هنا أي رسالة تظهر في المربع الأخضر فوق أول ما يفتح...">${escapeHtml(selectedUser.customWelcome || "")}</textarea>
+            </div>
+            <div class="grid-2">
+              <button class="btn btn-primary" id="save-user-welcome-btn">حفظ الرسالة الخاصة</button>
+              <button class="btn btn-danger" id="clear-user-welcome-btn">مسح الرسالة الخاصة</button>
+            </div>
+          ` : ""}
+        </div>
+
+        <div class="card stack">
+          <h3>الترحيب العام (لكل الناس)</h3>
+          <div>
+            <label class="field-label">عنوان الموقع</label>
+            <input id="adm-site-title" type="text" value="${escapeHtml(store.siteTitle)}" />
+          </div>
+          <div>
+            <label class="field-label">السطر الفرعي</label>
+            <input id="adm-site-sub" type="text" value="${escapeHtml(store.siteSubtitle)}" />
+          </div>
+          <div>
+            <label class="field-label">رسالة الترحيب العامة</label>
+            <textarea id="adm-welcome-text" style="min-height:130px">${escapeHtml(store.welcomeText)}</textarea>
+          </div>
+          <button class="btn btn-primary" id="save-welcome-btn">حفظ الترحيب العام</button>
+        </div>
+      `;
+    }
+
+    function renderAdminPhrasesTab() {
+      const targetUser = store.users.find(u => u.name === ui.selectedStudentForPhrases) || null;
+      const rawList = targetUser ? (targetUser.customPhrases || []) : store.phrases;
+      const list = rawList.map(p => typeof p === "string" ? { text: p, repeat: 1 } : { text: p.text, repeat: Math.max(1, Number(p.repeat) || 1) });
+
+      const previewSeq = [];
+      for (const item of list) {
+        const count = item.repeat * 2;
+        for (let r = 0; r < count; r++) previewSeq.push(item.text);
+      }
+      if (targetUser && targetUser.appendGlobalPhrases) {
+        for (const gp of store.phrases) {
+          const gObj = typeof gp === "string" ? { text: gp, repeat: 1 } : gp;
+          for (let r = 0; r < (gObj.repeat || 1) * 2; r++) previewSeq.push(gObj.text);
+        }
+      }
+
+      return `
+        <div class="card stack">
+          <div>
+            <h3>جُمل الغلطات الفورية</h3>
+            <p class="small muted">تقدر تحدد لكل جملة تتعاد كام مرة (1x, 2x...) حتى لو مش الأخيرة، وتختار لو الجمل العامة تكمل بعدها.</p>
+          </div>
+
+          <div>
+            <label class="field-label">بتعدل جُمل مين دلوقتي؟</label>
+            <select id="phrase-target-select">
+              <option value="" ${!targetUser ? "selected" : ""}>الجمل العامة (لكل الدفعة)</option>
+              ${store.users.map(u => `
+                <option value="${escapeHtml(u.name)}" ${ui.selectedStudentForPhrases === u.name ? "selected" : ""}>
+                  جُمل خاصة لـ: ${escapeHtml(u.name)} (${toArabicDigits((u.customPhrases || []).length)})
+                </option>
+              `).join("")}
+            </select>
+          </div>
+
+          ${targetUser ? `
+            <div class="row-between card card-tight" style="background:var(--bg)">
+              <div>
+                <strong class="small">دمج الجمل العامة بعد جُمله الخاصة</strong>
+                <div class="small muted">لو شغالة، بعد ما جُمله الخاصة تخلص يكمل بالجمل العامة الديفولت</div>
+              </div>
+              <button class="btn btn-sm ${targetUser.appendGlobalPhrases ? "btn-primary" : ""}" id="toggle-append-global-btn">
+                ${targetUser.appendGlobalPhrases ? "شغال ✓" : "مقفول"}
+              </button>
+            </div>
+          ` : ""}
+
+          <div class="stack-sm">
+            ${list.length === 0 ? `<p class="small muted">${targetUser ? "مفيش جُمل خاصة لسه — بياخد من الجمل العامة." : "مفيش جُمل لسه."}</p>` : ""}
+            ${list.map((p, i) => `
+              <div class="row">
+                <span class="mono small muted">#${toArabicDigits(i + 1)}</span>
+                <input type="text" data-phrase-edit="${i}" value="${escapeHtml(p.text)}" />
+                <button class="btn btn-sm mono" data-phrase-rep="${i}" title="عدد مرات تكرار الجملة دي">${toArabicDigits(p.repeat)}x</button>
+                <button class="btn btn-sm" data-phrase-up="${i}" ${i === 0 ? "disabled" : ""}>↑</button>
+                <button class="btn btn-sm btn-danger" data-phrase-del="${i}">✕</button>
+              </div>
+            `).join("")}
+          </div>
+
+          <div class="row">
+            <input type="text" id="new-phrase-inp" placeholder="اكتب جملة جديدة للغلطة الجاية..." />
+            <button class="btn btn-primary btn-sm" id="add-phrase-btn">إضافة</button>
+          </div>
+
+          ${previewSeq.length > 0 ? `
+            <div class="stack-sm" style="padding-top:8px;border-top:1px solid var(--border)">
+              <strong class="small">معاينة الترتيب الكامل (في امتحان كل الصور بيتضاعف ×٢):</strong>
+              ${previewSeq.map((txt, idx) => `
+                <div class="phrase-callout small">غلطة #${toArabicDigits(idx + 1)}: ${escapeHtml(txt)}</div>
+              `).join("")}
+            </div>
+          ` : ""}
+        </div>
+      `;
+    }
+
+    function renderAdminKeyTab() {
+      const q = ui.adminSearch.trim().toLowerCase();
+      const filtered = unlockedItems.filter(it =>
+        !q ||
+        it.answer.toLowerCase().includes(q) ||
+        it.lecture.toLowerCase().includes(q) ||
+        it.id.toLowerCase().includes(q) ||
+        (it.aliases || []).some(a => a.toLowerCase().includes(q))
+      );
+
+      return `
+        <div class="card stack">
+          <div class="card card-tight stack-sm" style="background:var(--accent-dim);border-color:var(--accent)">
+            <h3>استخراج صور ملف الـ PDF تلقائياً (revision_2024 handout 1.pdf)</h3>
+            <p class="small muted">اختار ملف الـ PDF من جهازك وهيقص الصور الحقيقية من الشرائح (من غير العناوين) ويربطها بالأسئلة أوتوماتيك.</p>
+            <label class="btn btn-primary" style="cursor:pointer">
+              اختار ملف الـ PDF لاستخراج الصور
+              <input type="file" id="extract-pdf-inp" accept=".pdf,application/pdf" class="hidden" />
+            </label>
+            ${ui.pdfProgress ? `<p class="small" style="color:var(--accent);font-weight:700">${escapeHtml(ui.pdfProgress)}</p>` : ""}
+          </div>
+
+          <button class="btn" id="add-new-question-btn" style="border-color:var(--accent);color:var(--accent)">
+            + إضافة سؤال جديد بصورة من جهازك
+          </button>
+
+          <div class="row-between">
+            <span class="badge badge-accent mono">${toArabicDigits(unlockedItems.length)} صورة داخلة الكويز</span>
+            <label class="btn btn-sm" style="cursor:pointer">
+              ارفع مفتاح JSON
+              <input type="file" id="upload-key-json" accept=".json,application/json" class="hidden" />
+            </label>
+          </div>
+          <input type="text" id="key-search" value="${escapeHtml(ui.adminSearch)}" placeholder="ابحث باسم المرض أو المحاضرة أو رقم السؤال..." />
+        </div>
+
+        <div class="stack-sm">
+          ${filtered.map(it => `
+            <div class="card card-tight stack-sm">
+              <div class="row-between">
+                <span class="mono small muted">${escapeHtml(it.id)} ${it.pdfPage ? `(p.${toArabicDigits(it.pdfPage)})` : ""}</span>
+                <span class="small muted ltr">${escapeHtml(it.lecture)}</span>
+              </div>
+              <div class="lesion-frame">
+                <img src="${it.img}" alt="${escapeHtml(it.answer)}" />
+              </div>
+              <div class="stack-sm">
+                <strong class="ltr" style="font-size:1.08rem;color:var(--accent)">${escapeHtml(it.answer)}</strong>
+                <div class="small muted ltr">Aliases: ${(it.aliases || []).join(", ") || "—"}</div>
+              </div>
+              <div class="grid-2">
+                <button class="btn btn-sm" style="width:100%" data-edit-item="${it.id}">تعديل الإجابة / المحاضرة</button>
+                <label class="btn btn-sm" style="width:100%;cursor:pointer">
+                  تغيير الصورة
+                  <input type="file" data-replace-img="${it.id}" accept="image/*" class="hidden" />
+                </label>
+              </div>
+              <button class="btn btn-sm btn-danger" style="width:100%" data-del-item="${it.id}">حذف السؤال</button>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    }
+
+    function renderAdminLecturesTab() {
+      const lectures = Array.from(new Set([...store.lectures, ...unlockedItems.map(i => i.lecture)]));
+      return `
+        <div class="card stack-sm">
+          <h3>المحاضرات (${toArabicDigits(lectures.length)})</h3>
+          <p class="small muted">تقدر تعيد تسمية أي محاضرة وهتتحدث في كل الصور التابعة ليها.</p>
+          ${lectures.map((lec, idx) => {
+            const cnt = unlockedItems.filter(i => i.lecture === lec).length;
+            return `
+              <div class="row">
+                <input type="text" class="ltr" data-lec-rename="${idx}" data-old-lec="${escapeHtml(lec)}" value="${escapeHtml(lec)}" />
+                <span class="badge mono">${toArabicDigits(cnt)}</span>
+              </div>`;
+          }).join("")}
+        </div>
+      `;
+    }
+
     function renderAdminAppealsTab(currentUser) {
       const pending = store.appeals.filter(a => a.status === "pending");
       const resolved = store.appeals
@@ -3235,6 +3447,47 @@
             };
           };
         });
+
+        document.querySelectorAll("[data-del-item]").forEach(btn => {
+          btn.onclick = async () => {
+            const id = btn.getAttribute("data-del-item");
+            const idx = unlockedItems.findIndex(x => x.id === id);
+            if (idx === -1) return;
+            const ok = await showConfirmModal({
+              title: "حذف السؤال نهائياً؟",
+              body: `متأكد إنك عايز تمسح سؤال "${unlockedItems[idx].answer}" من الكويز؟`,
+              confirmText: "احذف السؤال",
+              danger: true
+            });
+            if (ok) {
+              unlockedItems.splice(idx, 1);
+              store.keyBlob = obfuscatePayload({ version: SCHEMA_VERSION, items: unlockedItems });
+              saveStore(true, true);
+              toast("تم حذف السؤال بنجاح.");
+              render();
+            }
+          };
+        });
+      }
+
+      // Tab 5: Lectures
+      if (ui.adminTab === "lectures") {
+        document.querySelectorAll("[data-lec-rename]").forEach(inp => {
+          inp.onchange = () => {
+            const oldName = inp.getAttribute("data-old-lec");
+            const newName = inp.value.trim();
+            if (!newName || oldName === newName) return;
+            unlockedItems.forEach(it => {
+              if (it.lecture === oldName) it.lecture = newName;
+            });
+            store.lectures = Array.from(new Set(unlockedItems.map(i => i.lecture)));
+            store.keyBlob = obfuscatePayload({ version: SCHEMA_VERSION, items: unlockedItems });
+            saveStore(true, true);
+            notifySave();
+            render();
+          };
+        });
+      }
 
       // Tab 6: Appeals (Everyone can view resolved; ONLY Owner can override)
       if (ui.adminTab === "appeals") {
