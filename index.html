@@ -338,6 +338,25 @@
       flex-wrap: wrap;
     }
 
+    .welcome-header {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .welcome-actions-bar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(95px, 1fr));
+      gap: 8px;
+    }
+
+    .welcome-actions-bar .btn-sm,
+    .welcome-actions-bar .timer-pill {
+      width: 100%;
+      justify-content: center;
+      border-radius: var(--radius-sm);
+    }
+
     .timer-pill {
       display: inline-flex;
       align-items: center;
@@ -980,6 +999,7 @@
         welcomeText: DEFAULT_WELCOME_TEXT,
         defaultTheme: "dark",
         showLeaderboard: true,
+        rankEnabled: true,
         users: [],
         phrases: [...DEFAULT_PHRASES],
         exams: [...DEFAULT_EXAMS],
@@ -1060,7 +1080,7 @@
 
     async function pushChunkedAnswerKey() {
       if (!cloud.ready || !cloud.uid) return;
-      const CHUNK_SIZE = 12;
+      const CHUNK_SIZE = 4;
       const totalChunks = Math.ceil(unlockedItems.length / CHUNK_SIZE);
       const updatedStamp = Date.now();
 
@@ -1086,11 +1106,14 @@
       try {
         const snap = await getDocs(cloudCol("answerKeyChunks"));
         if (snap.empty) return;
+        const metaSnap = await getDoc(cloudDoc("answerKey", "meta")).catch(() => null);
+        const expectedChunks = metaSnap && metaSnap.exists() ? metaSnap.data().totalChunks : null;
         const chunks = [];
         snap.forEach(d => chunks.push(d.data()));
         chunks.sort((a, b) => a.index - b.index);
+        const validChunks = expectedChunks ? chunks.filter(ch => ch.index < expectedChunks) : chunks;
         const merged = [];
-        for (const ch of chunks) {
+        for (const ch of validChunks) {
           const dec = deobfuscatePayload(ch.blob);
           if (dec && Array.isArray(dec.items)) {
             merged.push(...dec.items);
@@ -1108,6 +1131,7 @@
 
     function attachCloudListeners() {
       if (!cloud.ready || !cloud.uid) return;
+      pullChunkedAnswerKey();
       onSnapshot(cloudDoc("settings", "main"), (snap) => {
         if (snap.exists()) {
           const data = snap.data();
@@ -1116,6 +1140,7 @@
           store.siteSubtitle = data.siteSubtitle ?? store.siteSubtitle;
           store.welcomeText = data.welcomeText ?? store.welcomeText;
           store.showLeaderboard = data.showLeaderboard ?? store.showLeaderboard;
+          store.rankEnabled = data.rankEnabled ?? store.rankEnabled;
           store.exams = data.exams ?? store.exams;
           store.lectures = data.lectures ?? store.lectures;
           store.phrases = data.phrases ?? store.phrases;
@@ -1135,17 +1160,7 @@
       onSnapshot(cloudCol("results"), (snap) => {
         const list = [];
         snap.forEach(d => list.push({ id: d.id, ...d.data() }));
-        if (list.length > 0) {
-          store.results = list;
-          safeSetStorage(STORAGE_KEY, JSON.stringify(store));
-          render();
-        }
-      }, () => {});
-
-      onSnapshot(cloudCol("appeals"), (snap) => {
-        const list = [];
-        snap.forEach(d => list.push({ id: d.id, ...d.data() }));
-        store.appeals = list;
+        store.results = list;
         safeSetStorage(STORAGE_KEY, JSON.stringify(store));
         render();
       }, () => {});
@@ -1159,6 +1174,7 @@
         siteSubtitle: store.siteSubtitle,
         welcomeText: store.welcomeText,
         showLeaderboard: store.showLeaderboard,
+        rankEnabled: store.rankEnabled,
         exams: store.exams,
         lectures: store.lectures,
         phrases: store.phrases,
@@ -1557,7 +1573,9 @@
       const existingFirst = store.results.find(
         r => normalizeName(r.name) === normalizeName(user.name)
       );
-      const isFirstAttempt = !existingFirst;
+      const isRankSystemOn = store.rankEnabled !== false;
+      const isRankedEligible = Boolean(qz.isAllQuestions) && isRankSystemOn;
+      const isFirstAttempt = isRankedEligible && !existingFirst;
 
       const attemptRecord = {
         id: "res_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
@@ -1570,6 +1588,8 @@
         pct,
         durationSec,
         ts: Date.now(),
+        isRankSystemOn,
+        isRankedEligible,
         isFirstAttempt,
         answers: qz.answers
       };
@@ -1894,23 +1914,26 @@
       const totalCount = unlockedItems.length;
       const pendingAppealsCount = store.appeals.filter(a => a.status === "pending").length;
       const hasPersonalWelcome = Boolean(user.customWelcome && user.customWelcome.trim());
+      const hasActionBar = store.showLeaderboard || user.isAdmin || Boolean(timer);
 
       return `
-        <div class="topbar">
-          <div class="row" style="flex-wrap:wrap">
-            <span class="badge badge-accent">أهلاً يا ${escapeHtml(user.name)}</span>
-            ${store.showLeaderboard || user.isAdmin ? `<button class="btn btn-sm" id="top-lb-btn" style="border-color:var(--accent);color:var(--accent)">🏆 الرانك</button>` : ""}
-            ${user.isAdmin ? `<button class="btn btn-sm" id="open-admin-btn">الإعدادات ${pendingAppealsCount ? `(${toArabicDigits(pendingAppealsCount)})` : ""}</button>` : ""}
-          </div>
-          <div class="row">
-            ${timer ? `
-              <button class="timer-pill" id="timer-toggle" title="العد التنازلي للامتحانات">
-                <span>⏱</span>
-                <span>${toArabicDigits(timer.days)}d</span>
-              </button>
-            ` : ""}
+        <div class="welcome-header">
+          <div class="topbar">
+            <span class="badge badge-accent" style="font-size:0.85rem;padding:6px 12px">أهلاً يا ${escapeHtml(user.name)}</span>
             ${renderThemeToggleBtn()}
           </div>
+          ${hasActionBar ? `
+            <div class="welcome-actions-bar">
+              ${store.showLeaderboard || user.isAdmin ? `<button class="btn btn-sm" id="top-lb-btn" style="border-color:var(--accent);color:var(--accent)">🏆 الرانك</button>` : ""}
+              ${user.isAdmin ? `<button class="btn btn-sm" id="open-admin-btn">⚙️ الإعدادات ${pendingAppealsCount ? `(${toArabicDigits(pendingAppealsCount)})` : ""}</button>` : ""}
+              ${timer ? `
+                <button class="timer-pill" id="timer-toggle" title="العد التنازلي للامتحانات">
+                  <span>⏱</span>
+                  <span>${toArabicDigits(timer.days)} يوم</span>
+                </button>
+              ` : ""}
+            </div>
+          ` : ""}
         </div>
 
         ${timer && ui.timerExpanded ? `
@@ -2250,12 +2273,15 @@
             <span class="badge badge-accent mono">${toArabicDigits(att.score)} / ${toArabicDigits(att.total)}</span>
             <span class="badge mono">⏱ ${formatDuration(att.durationSec)}</span>
           </div>
-
-          ${!att.isFirstAttempt ? `
-            <p class="small" style="color:var(--warn);font-weight:700">الرانك بيحسب أول محاولة بس، فدي محاولة تدريب.</p>
+          ${att.isRankSystemOn === false ? `
+            <p class="small" style="color:var(--warn);font-weight:700">نظام الرانك مقفول حالياً من اللي ماسك الموقع، فدي محاولة تدريب.</p>
+          ` : (!att.isRankedEligible ? `
+            <p class="small" style="color:var(--warn);font-weight:700">الرانك بيحسب امتحان "كل الصور (متلخبطة)" بس، فدي محاولة تدريب على محاضرة فردية.</p>
+          ` : (!att.isFirstAttempt ? `
+            <p class="small" style="color:var(--warn);font-weight:700">الرانك بيحسب أول محاولة بس في امتحان كل الصور، فدي محاولة تدريب.</p>
           ` : `
-            <p class="small" style="color:var(--accent);font-weight:700">اتسجلت في الرانك كأول محاولة ليك.</p>
-          `}
+            <p class="small" style="color:var(--accent);font-weight:700">اتسجلت في الرانك كأول محاولة ليك في امتحان كل الصور ✓</p>
+          `))}
         </div>
 
         <div class="stack-sm">
@@ -2459,7 +2485,7 @@
           </div>
           <div>
             <h3>٥. الرانك والعد التنازلي</h3>
-            <p class="muted">الرانك بيسجل أول محاولة ليك بس وبتترتب بالنسبة المئوية ثم الوقت (وتقدر تدخل تمتحن للتدريب بعد كده براحتك). وفي ركن الصفحة الرئيسية هتلاقي عد تنازلي بسيط لأقرب امتحان، لو دوست عليه بيعرضلك باقي الجدول.</p>
+            <p class="muted">الرانك بيسجل أول محاولة ليك في امتحان "كل الصور (متلخبطة)" بس، وبتترتب بالنسبة المئوية ثم الوقت (وأي محاضرة فردية أو إعادة بتبقى للتدريب). وفي الشريط العلوي هتلاقي عد تنازلي بسيط لأقرب امتحان، لو دوست عليه بيعرضلك باقي الجدول.</p>
           </div>
         </div>
       `;
@@ -2508,7 +2534,7 @@
         ${ui.adminTab === "phrases" ? renderAdminPhrasesTab() : ""}
         ${ui.adminTab === "key" ? renderAdminKeyTab() : ""}
         ${ui.adminTab === "lectures" ? renderAdminLecturesTab() : ""}
-        ${ui.adminTab === "appeals" ? renderAdminAppealsTab() : ""}
+        ${ui.adminTab === "appeals" ? renderAdminAppealsTab(user) : ""}
         ${ui.adminTab === "settings" ? renderAdminSettingsTab(user) : ""}
       `;
     }
@@ -2525,13 +2551,18 @@
           <div class="row-between">
             <h3>المسجلين (${toArabicDigits(store.users.length)})</h3>
           </div>
-          ${store.users.map((u, idx) => `
+          ${store.users.map((u, idx) => {
+            const rankEntry = store.results.find(r => normalizeName(r.name) === normalizeName(u.name));
+            return `
             <div class="card card-tight stack-sm" style="background:var(--bg)">
               <div class="row-between">
                 <div>
                   <strong>${escapeHtml(u.name)}</strong>
                   ${u.isPrimary ? `<span class="badge badge-accent">المالك</span>` : (u.isAdmin ? `<span class="badge badge-accent">أدمن</span>` : "")}
-                  <div class="small muted">${u.passwordHash ? "عمل باسورد ✓" : "لسه معملش باسورد"}</div>
+                  <div class="small muted">
+                    ${u.passwordHash ? "عمل باسورد ✓" : "لسه معملش باسورد"}
+                    ${rankEntry ? ` · <span style="color:var(--accent)">الرانك: ${toArabicDigits(rankEntry.pct)}% (${toArabicDigits(rankEntry.score)}/${toArabicDigits(rankEntry.total)})</span>` : " · لسه ممتحنش للرانك"}
+                  </div>
                   ${u.customWelcome ? `<div class="small" style="color:var(--accent)">ترحيب خاص: "${escapeHtml(u.customWelcome.slice(0, 35))}${u.customWelcome.length > 35 ? "..." : ""}"</div>` : ""}
                 </div>
                 <div class="row">
@@ -2549,231 +2580,25 @@
                 <button class="btn btn-sm" data-edit-user-phrases="${idx}">
                   جُمل الغلطات (${toArabicDigits((u.customPhrases || []).length)})
                 </button>
+                <button class="btn btn-sm" data-reset-progress="${idx}" ${!rankEntry ? "disabled" : ""}>
+                  تصفير التقدم (الرانك)
+                </button>
                 <button class="btn btn-sm" data-reset-pass="${idx}">مسح الباسورد</button>
                 ${!u.isPrimary ? `<button class="btn btn-sm btn-danger" data-del-user="${idx}">حذف</button>` : ""}
               </div>
             </div>
-          `).join("")}
-        </div>
-      `;
-    }
-
-    function renderAdminWelcomeTab() {
-      const selectedUser = store.users.find(u => u.name === ui.selectedStudentForWelcome);
-      return `
-        <div class="card stack">
-          <h3>رسالة ترحيب خاصة لكل مستخدم (تظهر كبيرة في نص الصفحة)</h3>
-          <div>
-            <label class="field-label">اختار المستخدم</label>
-            <select id="welcome-target-select">
-              <option value="">-- اختار طالب من القائمة --</option>
-              ${store.users.map(u => `
-                <option value="${escapeHtml(u.name)}" ${ui.selectedStudentForWelcome === u.name ? "selected" : ""}>
-                  ${escapeHtml(u.name)} ${u.customWelcome ? "(عنده رسالة خاصة ✓)" : ""}
-                </option>
-              `).join("")}
-            </select>
-          </div>
-
-          ${selectedUser ? `
-            <div>
-              <label class="field-label">الرسالة اللي هتظهر لـ ${escapeHtml(selectedUser.name)} في نص الصفحة</label>
-              <textarea id="user-custom-welcome-inp" placeholder="اكتب جملة ترحيب أو تشجيع خاصة ليه هنا...">${escapeHtml(selectedUser.customWelcome || "")}</textarea>
-            </div>
-            <div class="grid-2">
-              <button class="btn btn-primary" id="save-user-welcome-btn">حفظ الرسالة الخاصة</button>
-              <button class="btn" id="clear-user-welcome-btn">مسح الرسالة الخاصة</button>
-            </div>
-          ` : `<p class="small muted">اختار اسم أي طالب من فوق عشان تكتبله جملة ترحيب خاصة بيه تظهرله بشكل كبير في نص الصفحة أول ما يدخل.</p>`}
-        </div>
-
-        <div class="card stack">
-          <h3>إعدادات الترحيب العام للموقع</h3>
-          <div>
-            <label class="field-label">اسم الموقع</label>
-            <input type="text" id="adm-site-title" value="${escapeHtml(store.siteTitle)}" />
-          </div>
-          <div>
-            <label class="field-label">السطر الفرعي تحت العنوان</label>
-            <input type="text" id="adm-site-sub" value="${escapeHtml(store.siteSubtitle)}" />
-          </div>
-          <div>
-            <label class="field-label">نص الترحيب العام (لباقي الدفعة)</label>
-            <textarea id="adm-welcome-text" style="min-height:130px">${escapeHtml(store.welcomeText)}</textarea>
-          </div>
-          <button class="btn btn-primary" id="save-welcome-btn">حفظ الترحيب العام</button>
-        </div>
-      `;
-    }
-
-    function renderAdminPhrasesTab() {
-      const targetUser = store.users.find(u => u.name === ui.selectedStudentForPhrases);
-      const rawList = targetUser ? (targetUser.customPhrases || []) : store.phrases;
-      const list = rawList.map(p => typeof p === "string" ? { text: p, repeat: 1 } : { text: p.text, repeat: Math.max(1, Number(p.repeat) || 1) });
-
-      const globalNormalized = (store.phrases || DEFAULT_PHRASES).map(p =>
-        typeof p === "string" ? { text: p, repeat: 1 } : { text: p.text, repeat: Math.max(1, Number(p.repeat) || 1) }
-      );
-      let eff = list.length ? [...list] : [...globalNormalized];
-      if (targetUser && list.length > 0 && targetUser.appendGlobalPhrases) {
-        eff = [...list, ...globalNormalized];
-      }
-
-      const previewSequence = [];
-      for (const item of eff) {
-        for (let r = 0; r < item.repeat; r++) {
-          previewSequence.push(item.text);
-        }
-      }
-
-      return `
-        <div class="card stack">
-          <div>
-            <label class="field-label">تخصيص الجمل لمين؟</label>
-            <select id="phrase-target-select">
-              <option value="">الجمل العامة لكل الدفعة</option>
-              ${store.users.map(u => `
-                <option value="${escapeHtml(u.name)}" ${ui.selectedStudentForPhrases === u.name ? "selected" : ""}>
-                  جُمل خاصة لـ: ${escapeHtml(u.name)}
-                </option>
-              `).join("")}
-            </select>
-          </div>
-
-          ${targetUser ? `
-            <div class="row-between" style="padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--bg)">
-              <div>
-                <strong class="small">كمل بالجمل العامة بعد ما جُمله تخلص؟</strong>
-                <div class="small muted">${targetUser.appendGlobalPhrases ? "مفعّل: بعد جُمله الخاصة هتظهر الجمل العامة" : "مقفول: هيكرر آخر جملة خاصة ليه بس"}</div>
-              </div>
-              <button class="btn btn-sm ${targetUser.appendGlobalPhrases ? "btn-primary" : ""}" id="toggle-append-global-btn">
-                ${targetUser.appendGlobalPhrases ? "مفعّل ✓" : "مقفول"}
-              </button>
-            </div>
-          ` : ""}
-
-          <p class="small muted">تقدر تحدد عدد مرات تكرار كل جملة (مثلاً 2x أو 3x) قبل ما ينقل للجملة اللي بعدها.</p>
-
-          <div class="stack-sm">
-            ${list.length === 0 ? `<p class="small muted">مفيش جمل مخصصة هنا (هيستخدم الجمل العامة).</p>` : ""}
-            ${list.map((p, i) => `
-              <div class="row">
-                <span class="mono small muted">#${toArabicDigits(i + 1)}</span>
-                <input type="text" data-phrase-edit="${i}" value="${escapeHtml(p.text)}" />
-                <button class="btn btn-sm mono" data-phrase-rep="${i}" title="عدد مرات التكرار">${toArabicDigits(p.repeat)}x</button>
-                <button class="btn btn-sm" data-phrase-up="${i}" ${i === 0 ? "disabled" : ""}>↑</button>
-                <button class="btn btn-sm btn-danger" data-phrase-del="${i}">✕</button>
-              </div>
-            `).join("")}
-          </div>
-
-          <div class="row">
-            <input type="text" id="new-phrase-inp" placeholder="اكتب جملة جديدة للغلطة الجاية..." />
-            <button class="btn btn-primary btn-sm" id="add-phrase-btn">إضافة</button>
-          </div>
-
-          <div class="stack-sm" style="padding-top:8px;border-top:1px solid var(--border)">
-            <strong class="small">معاينة الترتيب الفعلي للغلطات (${toArabicDigits(previewSequence.length)} خطوة):</strong>
-            ${previewSequence.map((txt, i) => {
-              const isPinned = i === previewSequence.length - 1;
-              return `<div class="phrase-callout small">غلطة #${toArabicDigits(i + 1)}: ${escapeHtml(txt)} ${isPinned ? `<span class="badge badge-accent" style="margin-right:6px">تتكرر للباقي</span>` : ""}</div>`;
-            }).join("")}
-          </div>
-        </div>
-      `;
-    }
-
-    function renderAdminKeyTab() {
-      const filtered = unlockedItems.filter(it =>
-        !ui.adminSearch ||
-        it.answer.toLowerCase().includes(ui.adminSearch.toLowerCase()) ||
-        it.lecture.toLowerCase().includes(ui.adminSearch.toLowerCase()) ||
-        it.id.toLowerCase().includes(ui.adminSearch.toLowerCase())
-      );
-
-      return `
-        <div class="card stack">
-          <div class="stack-sm" style="background:var(--accent-dim);border:1px solid var(--accent);padding:12px;border-radius:10px">
-            <strong>استخراج صور ملف الـ PDF تلقائياً (revision_2024 handout 1.pdf)</strong>
-            <p class="small muted">اختار ملف الـ PDF من جهازك وهيقص الصور الحقيقية من الشرائح (من غير العناوين) ويرفعها للسحابة مقسمة عشان الكل يشوفها.</p>
-            <label class="btn btn-primary" style="cursor:pointer">
-              اختار ملف الـ PDF لاستخراج الصور
-              <input type="file" id="extract-pdf-inp" accept="application/pdf,.pdf" class="hidden" />
-            </label>
-            ${ui.pdfProgress ? `<p class="small mono" style="color:var(--accent);font-weight:700">${escapeHtml(ui.pdfProgress)}</p>` : ""}
-          </div>
-
-          <button class="btn btn-primary" id="add-new-question-btn">+ إضافة سؤال جديد بصورة من جهازك</button>
-
-          <div class="row-between">
-            <span class="badge badge-accent">${toArabicDigits(unlockedItems.length)} صورة داخلة الكويز</span>
-            <label class="btn btn-sm" style="cursor:pointer">
-              ارفع مفتاح JSON
-              <input type="file" id="upload-key-json" accept=".json,application/json" class="hidden" />
-            </label>
-          </div>
-          <input type="text" id="key-search" value="${escapeHtml(ui.adminSearch)}" placeholder="ابحث باسم المرض أو المحاضرة أو رقم السؤال..." />
-        </div>
-
-        <div class="stack-sm">
-          ${filtered.map(it => `
-            <div class="card stack-sm">
-              <div class="row-between">
-                <span class="badge mono">${escapeHtml(it.id)} (p.${it.pdfPage || "-"})</span>
-                <span class="small muted ltr">${escapeHtml(it.lecture)}</span>
-              </div>
-              <div class="lesion-frame">
-                <img src="${it.img}" alt="${escapeHtml(it.answer)}" loading="lazy" />
-              </div>
-              <div>
-                <strong class="ltr" style="font-size:1.08rem;color:var(--accent)">${escapeHtml(it.answer)}</strong>
-                <div class="small muted ltr">Aliases: ${(it.aliases || []).join(", ") || "—"}</div>
-              </div>
-              <div class="row" style="flex-wrap:wrap">
-                <button class="btn btn-sm" data-edit-item="${it.id}">تعديل</button>
-                <label class="btn btn-sm" style="cursor:pointer">
-                  تغيير الصورة
-                  <input type="file" accept="image/*" data-replace-img="${it.id}" class="hidden" />
-                </label>
-                <button class="btn btn-sm btn-danger" data-del-item="${it.id}">حذف</button>
-              </div>
-            </div>
-          `).join("")}
-        </div>
-      `;
-    }
-
-    function renderAdminLecturesTab() {
-      const lectures = Array.from(new Set([...store.lectures, ...unlockedItems.map(i => i.lecture)]));
-      return `
-        <div class="card stack">
-          <h3>إضافة محاضرة جديدة</h3>
-          <div class="row">
-            <input type="text" id="new-lec-name" class="ltr" placeholder="Lecture name (e.g. Bullous diseases)" />
-            <button class="btn btn-primary btn-sm" id="add-lec-btn">إضافة</button>
-          </div>
-        </div>
-
-        <div class="card stack-sm">
-          <h3>المحاضرات الحالية</h3>
-          ${lectures.map(lec => {
-            const cnt = unlockedItems.filter(i => i.lecture === lec).length;
-            return `
-              <div class="table-row">
-                <div>
-                  <strong class="ltr">${escapeHtml(lec)}</strong>
-                  <div class="mono small muted">${toArabicDigits(cnt)} صورة</div>
-                </div>
-                <button class="btn btn-sm" data-rename-lec="${escapeHtml(lec)}">تغيير الاسم</button>
-              </div>`;
+          `;
           }).join("")}
         </div>
       `;
     }
-
-    function renderAdminAppealsTab() {
+    function renderAdminAppealsTab(currentUser) {
       const pending = store.appeals.filter(a => a.status === "pending");
-      const resolved = store.appeals.filter(a => a.status !== "pending");
+      const resolved = store.appeals
+        .filter(a => a.status !== "pending")
+        .sort((a, b) => (b.resolvedAt || b.ts || 0) - (a.resolvedAt || a.ts || 0));
+      const isOwner = Boolean(currentUser && currentUser.isPrimary);
+
       return `
         <div class="card stack-sm">
           <h3>تظلمات مستنية حكمك (${toArabicDigits(pending.length)})</h3>
@@ -2798,28 +2623,62 @@
           }).join("")}
         </div>
 
-        ${resolved.length > 0 ? `
-          <div class="card stack-sm">
-            <h3>تظلمات اتحكم فيها (${toArabicDigits(resolved.length)})</h3>
-            ${resolved.slice(0, 15).map(ap => `
-              <div class="table-row small">
-                <span>${escapeHtml(ap.studentName)} · <span class="ltr">${escapeHtml(ap.typedAnswer)}</span></span>
-                <span class="badge ${ap.status === "accepted" ? "badge-accent" : "badge-danger"}">
-                  ${ap.status === "accepted" ? "اتقبلت" : "اترفضت"}
-                </span>
+        <div class="card stack-sm">
+          <h3>سجل التظلمات المحكوم فيها (${toArabicDigits(resolved.length)})</h3>
+          <p class="small muted">
+            ${isOwner
+              ? "كل التظلمات اللي اتحكم فيها ظاهرة هنا. كمالك للموقع إنت الوحيد اللي تقدر تغير حكم أي أدمن تاني."
+              : "كل التظلمات اللي اتحكم فيها ظاهرة للمراجعة فقط (تعديل الحكم متاح لصاحب الموقع فقط)."}
+          </p>
+          ${resolved.length === 0 ? `<p class="small muted">لسه مفيش تظلمات اتحكم فيها.</p>` : ""}
+          ${resolved.map(ap => {
+            const item = unlockedItems.find(x => x.id === ap.questionId);
+            return `
+              <div class="card card-tight stack-sm" style="background:var(--bg)">
+                <div class="row-between">
+                  <strong>${escapeHtml(ap.studentName)}</strong>
+                  <span class="badge ${ap.status === "accepted" ? "badge-accent" : "badge-danger"}">
+                    ${ap.status === "accepted" ? "اتحسبت صح ✓" : "اترفضت ✕"}
+                  </span>
+                </div>
+                ${item ? `<img src="${item.img}" style="width:100%;max-height:110px;object-fit:contain;background:#000;border-radius:8px" />` : ""}
+                <div class="small">كتب: <strong class="ltr">${escapeHtml(ap.typedAnswer)}</strong> · المفتاح: <strong class="ltr" style="color:var(--accent)">${escapeHtml(ap.correctAnswer)}</strong></div>
+                <div class="small muted">السبب: ${escapeHtml(ap.reason)}</div>
+                ${ap.resolvedBy ? `<div class="small muted">حكم فيها: <strong>${escapeHtml(ap.resolvedBy)}</strong></div>` : ""}
+                ${isOwner ? `
+                  <div class="grid-2" style="padding-top:4px">
+                    <button class="btn btn-sm ${ap.status === "accepted" ? "btn-primary" : ""}" style="width:100%" data-ap-override-accept="${ap.id}" ${ap.status === "accepted" ? "disabled" : ""}>
+                      تغيير لـ صح ✓
+                    </button>
+                    <button class="btn btn-sm ${ap.status === "rejected" ? "btn-danger" : ""}" style="width:100%" data-ap-override-reject="${ap.id}" ${ap.status === "rejected" ? "disabled" : ""}>
+                      تغيير لـ مرفوض ✕
+                    </button>
+                  </div>
+                ` : ""}
               </div>
-            `).join("")}
-          </div>
-        ` : ""}
+            `;
+          }).join("")}
+        </div>
       `;
     }
 
     function renderAdminSettingsTab(user) {
+      const isRankOn = store.rankEnabled !== false;
       return `
         <div class="card stack">
           <div class="row-between">
             <div>
-              <strong>إظهار الرانك للاعبين</strong>
+              <strong>نظام تسجيل الرانك</strong>
+              <div class="small muted">${isRankOn ? "شغال: أول محاولة في كل الصور بتتسجل" : "مقفول: كل المحاولات للتدريب فقط"}</div>
+            </div>
+            <button class="btn btn-sm ${isRankOn ? "btn-primary" : "btn-danger"}" id="toggle-rank-sys">
+              ${isRankOn ? "شغال ✓" : "مقفول ✕"}
+            </button>
+          </div>
+
+          <div class="row-between" style="padding-top:10px;border-top:1px solid var(--border)">
+            <div>
+              <strong>إظهار قائمة الرانك للاعبين</strong>
               <div class="small muted">اقفلها لو مش عايز الترتيب يبان</div>
             </div>
             <button class="btn btn-sm ${store.showLeaderboard ? "btn-primary" : ""}" id="toggle-lb-vis">
@@ -2991,6 +2850,32 @@
             store.users[idx].passwordHash = "";
             saveStore(true, false);
             toast("اتمسح الباسورد — هيختار واحد جديد أول ما يدخل وتقدمه محفوظ.");
+            render();
+          };
+        });
+
+        document.querySelectorAll("[data-reset-progress]").forEach(btn => {
+          btn.onclick = async () => {
+            const idx = Number(btn.getAttribute("data-reset-progress"));
+            const targetUser = store.users[idx];
+            if (!targetUser) return;
+            const ok = await showConfirmModal({
+              title: "تصفير تقدم الطالب؟",
+              body: `هيمسح نتيجة "${targetUser.name}" من الرانك عشان يقدر يمتحن امتحان كل الصور من أول وجديد وتتسجل نتيجته الجديدة.`,
+              confirmText: "صفر التقدم",
+              danger: true
+            });
+            if (!ok) return;
+
+            const toDelete = store.results.filter(r => normalizeName(r.name) === normalizeName(targetUser.name));
+            store.results = store.results.filter(r => normalizeName(r.name) !== normalizeName(targetUser.name));
+            saveStore(false, false);
+            if (cloud.ready && cloud.uid) {
+              for (const r of toDelete) {
+                try { await deleteDoc(cloudDoc("results", r.id)); } catch (e) {}
+              }
+            }
+            toast(`تم تصفير تقدم "${targetUser.name}" في الرانك ✓`);
             render();
           };
         });
@@ -3351,83 +3236,30 @@
           };
         });
 
-        document.querySelectorAll("[data-del-item]").forEach(btn => {
-          btn.onclick = async () => {
-            const id = btn.getAttribute("data-del-item");
-            const idx = unlockedItems.findIndex(x => x.id === id);
-            if (idx === -1) return;
-            const ok = await showConfirmModal({
-              title: "حذف السؤال؟",
-              body: `متأكد إنك عايز تمسح "${unlockedItems[idx].answer}" من الكويز نهائياً؟`,
-              confirmText: "حذف السؤال",
-              danger: true
-            });
-            if (ok) {
-              unlockedItems.splice(idx, 1);
-              store.keyBlob = obfuscatePayload({ version: SCHEMA_VERSION, items: unlockedItems });
-              saveStore(true, true);
-              toast("تم حذف السؤال.");
-              render();
-            }
-          };
-        });
-      }
-
-      // Tab 5: Lectures
-      if (ui.adminTab === "lectures") {
-        document.getElementById("add-lec-btn").onclick = () => {
-          const name = document.getElementById("new-lec-name").value.trim();
-          if (!name) return;
-          if (!store.lectures.includes(name)) store.lectures.push(name);
-          saveStore(true, false);
-          notifySave();
-          render();
-        };
-
-        document.querySelectorAll("[data-rename-lec]").forEach(btn => {
-          btn.onclick = () => {
-            const oldName = btn.getAttribute("data-rename-lec");
-            const root = document.getElementById("modal-root");
-            root.innerHTML = `
-              <div class="modal-backdrop">
-                <div class="modal-box">
-                  <h2>تغيير اسم المحاضرة</h2>
-                  <input id="ren-lec-inp" class="ltr" type="text" value="${escapeHtml(oldName)}" />
-                  <div class="grid-2">
-                    <button class="btn" id="ren-cancel">إلغاء</button>
-                    <button class="btn btn-primary" id="ren-ok">حفظ</button>
-                  </div>
-                </div>
-              </div>`;
-            document.getElementById("ren-cancel").onclick = () => { root.innerHTML = ""; };
-            document.getElementById("ren-ok").onclick = () => {
-              const newName = document.getElementById("ren-lec-inp").value.trim();
-              if (newName && newName !== oldName) {
-                store.lectures = store.lectures.map(l => l === oldName ? newName : l);
-                unlockedItems.forEach(it => { if (it.lecture === oldName) it.lecture = newName; });
-                store.keyBlob = obfuscatePayload({ version: SCHEMA_VERSION, items: unlockedItems });
-                saveStore(true, true);
-                notifySave();
-              }
-              root.innerHTML = "";
-              render();
-            };
-          };
-        });
-      }
-
-      // Tab 6: Appeals
+      // Tab 6: Appeals (Everyone can view resolved; ONLY Owner can override)
       if (ui.adminTab === "appeals") {
-        document.querySelectorAll("[data-ap-accept]").forEach(btn => {
-          btn.onclick = async () => {
-            const id = btn.getAttribute("data-ap-accept");
-            const ap = store.appeals.find(a => a.id === id);
-            if (!ap) return;
-            ap.status = "accepted";
+        const applyAppealDecision = async (id, newStatus, isOverride = false) => {
+          const ap = store.appeals.find(a => a.id === id);
+          if (!ap) return;
+          if (isOverride && !user.isPrimary) {
+            toast("صاحب الموقع بس اللي يقدر يغير حكم تظلم اتحكم فيه.");
+            return;
+          }
+          const prevStatus = ap.status;
+          if (prevStatus === newStatus) return;
 
-            const lbRow = store.results.find(r => normalizeName(r.name) === normalizeName(ap.studentName));
-            if (lbRow) {
-              lbRow.score = Math.min(lbRow.total, lbRow.score + 1);
+          ap.status = newStatus;
+          ap.resolvedBy = user.name;
+          ap.resolvedAt = Date.now();
+
+          const lbRow = store.results.find(r => normalizeName(r.name) === normalizeName(ap.studentName));
+          if (lbRow) {
+            let delta = 0;
+            if (prevStatus !== "accepted" && newStatus === "accepted") delta = 1;
+            else if (prevStatus === "accepted" && newStatus === "rejected") delta = -1;
+
+            if (delta !== 0) {
+              lbRow.score = Math.max(0, Math.min(lbRow.total, lbRow.score + delta));
               lbRow.pct = Math.round((lbRow.score / lbRow.total) * 100);
               if (cloud.ready && cloud.uid) {
                 try {
@@ -3435,37 +3267,91 @@
                 } catch (e) {}
               }
             }
-            if (cloud.ready && cloud.uid) {
-              try {
-                await updateDoc(cloudDoc("appeals", ap.id), { status: "accepted" });
-              } catch (e) {}
-            }
-            saveStore(false, false);
-            toast("اتقبل التظلم واتعدلت الدرجة.");
-            render();
-          };
-        });
+          }
 
+          if (cloud.ready && cloud.uid) {
+            try {
+              await updateDoc(cloudDoc("appeals", ap.id), {
+                status: ap.status,
+                resolvedBy: ap.resolvedBy,
+                resolvedAt: ap.resolvedAt
+              });
+            } catch (e) {}
+          }
+          saveStore(false, false);
+          toast(newStatus === "accepted" ? "اتحسبت صح واتعدلت الدرجة ✓" : "اترفض التظلم.");
+          render();
+        };
+
+        document.querySelectorAll("[data-ap-accept]").forEach(btn => {
+          btn.onclick = () => applyAppealDecision(btn.getAttribute("data-ap-accept"), "accepted", false);
+        });
         document.querySelectorAll("[data-ap-reject]").forEach(btn => {
-          btn.onclick = async () => {
-            const id = btn.getAttribute("data-ap-reject");
-            const ap = store.appeals.find(a => a.id === id);
-            if (!ap) return;
-            ap.status = "rejected";
-            if (cloud.ready && cloud.uid) {
-              try {
-                await updateDoc(cloudDoc("appeals", ap.id), { status: "rejected" });
-              } catch (e) {}
-            }
-            saveStore(false, false);
-            toast("اترفض التظلم.");
-            render();
-          };
+          btn.onclick = () => applyAppealDecision(btn.getAttribute("data-ap-reject"), "rejected", false);
+        });
+        document.querySelectorAll("[data-ap-override-accept]").forEach(btn => {
+          btn.onclick = () => applyAppealDecision(btn.getAttribute("data-ap-override-accept"), "accepted", true);
+        });
+        document.querySelectorAll("[data-ap-override-reject]").forEach(btn => {
+          btn.onclick = () => applyAppealDecision(btn.getAttribute("data-ap-override-reject"), "rejected", true);
         });
       }
 
       // Tab 7: Settings
       if (ui.adminTab === "settings") {
+        document.getElementById("toggle-rank-sys").onclick = async () => {
+          const currentlyOn = store.rankEnabled !== false;
+          if (currentlyOn) {
+            const ok = await showConfirmModal({
+              title: "قفل نظام الرانك؟",
+              body: "لو قفلته محدش هيتسجل له نتيجة جديدة في الرانك لحد ما تشغله تاني.",
+              confirmText: "اقفل الرانك",
+              danger: true
+            });
+            if (!ok) return;
+            store.rankEnabled = false;
+            saveStore(true, false);
+            toast("تم إيقاف نظام الرانك.");
+            render();
+          } else {
+            const root = document.getElementById("modal-root");
+            root.innerHTML = `
+              <div class="modal-backdrop">
+                <div class="modal-box">
+                  <h2>تشغيل نظام الرانك</h2>
+                  <p class="muted">عايز تشغل الرانك مع تصفير تقدم كل الطلاب (بداية جديدة) ولا تكمل على النتايج الحالية؟</p>
+                  <div class="stack-sm">
+                    <button class="btn btn-primary" id="rk-start-reset">شغّل مع تصفير تقدم الكل (بداية جديدة)</button>
+                    <button class="btn" id="rk-start-keep">شغّل بدون مسح النتايج الحالية</button>
+                    <button class="btn btn-ghost" id="rk-start-cancel">إلغاء</button>
+                  </div>
+                </div>
+              </div>`;
+            document.getElementById("rk-start-cancel").onclick = () => { root.innerHTML = ""; };
+            document.getElementById("rk-start-keep").onclick = () => {
+              root.innerHTML = "";
+              store.rankEnabled = true;
+              saveStore(true, false);
+              toast("تم تشغيل نظام الرانك مع الإبقاء على النتائج ✓");
+              render();
+            };
+            document.getElementById("rk-start-reset").onclick = async () => {
+              root.innerHTML = "";
+              const oldResults = [...store.results];
+              store.results = [];
+              store.rankEnabled = true;
+              saveStore(true, false);
+              if (cloud.ready && cloud.uid) {
+                for (const r of oldResults) {
+                  try { await deleteDoc(cloudDoc("results", r.id)); } catch (e) {}
+                }
+              }
+              toast("تم تشغيل الرانك وتصفير تقدم الجميع لبداية جديدة ✓");
+              render();
+            };
+          }
+        };
+
         document.getElementById("toggle-lb-vis").onclick = () => {
           store.showLeaderboard = !store.showLeaderboard;
           saveStore(true, false);
