@@ -197,9 +197,9 @@
     }
 
     .btn-sm {
-      min-height: 44px;
-      padding: 8px 14px;
-      font-size: 0.88rem;
+      min-height: 36px;
+      padding: 6px 12px;
+      font-size: 0.83rem;
       width: auto;
     }
 
@@ -207,8 +207,8 @@
       background: transparent;
       border-color: transparent;
       color: var(--text-muted);
-      min-height: 44px;
-      padding: 8px 10px;
+      min-height: 40px;
+      padding: 6px 10px;
       width: auto;
       font-weight: 600;
       cursor: pointer;
@@ -223,18 +223,19 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      gap: 6px;
-      min-height: 40px;
-      padding: 6px 12px;
+      gap: 5px;
+      min-height: 36px;
+      padding: 5px 11px;
       border-radius: 999px;
       border: 1px solid var(--border-strong);
       background: var(--surface-2);
       color: var(--text);
       font-family: inherit;
-      font-size: 0.82rem;
+      font-size: 0.8rem;
       font-weight: 800;
       cursor: pointer;
       transition: border-color var(--trans), background var(--trans);
+      white-space: nowrap;
     }
 
     .theme-btn:active {
@@ -329,29 +330,44 @@
       gap: 8px;
     }
 
-    /* Header & Timer Pill */
+    /* Clean Topbar Layout */
     .topbar {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 8px;
+      width: 100%;
+    }
+
+    .topbar-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
       flex-wrap: wrap;
+    }
+
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
     }
 
     .timer-pill {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 6px 11px;
+      gap: 5px;
+      padding: 5px 10px;
       border-radius: 999px;
       border: 1px solid var(--border-strong);
       background: var(--surface);
       color: var(--accent);
       font-family: var(--font-mono);
-      font-size: 0.8rem;
+      font-size: 0.78rem;
       font-weight: 700;
       cursor: pointer;
-      min-height: 40px;
+      min-height: 36px;
+      white-space: nowrap;
     }
 
     /* Lecture Cards */
@@ -980,6 +996,7 @@
         welcomeText: DEFAULT_WELCOME_TEXT,
         defaultTheme: "dark",
         showLeaderboard: true,
+        rankEnabled: true,
         users: [],
         phrases: [...DEFAULT_PHRASES],
         exams: [...DEFAULT_EXAMS],
@@ -1015,7 +1032,7 @@
     }
 
     /* =========================================================================
-       5. FIREBASE CLOUD ADAPTER (CHUNKED BY LECTURE/BATCH SO IT NEVER EXCEEDS 1MB)
+       5. FIREBASE CLOUD ADAPTER (SAFE SYNC + CHUNKED ITEMS)
        ========================================================================= */
     const isHttpProtocol = location.protocol === "http:" || location.protocol === "https:";
     const hasFirebaseConfig = Boolean(FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId);
@@ -1031,7 +1048,11 @@
     };
 
     async function initCloud() {
-      if (!cloud.enabled) return;
+      if (!cloud.enabled) {
+        cloud.synced = true;
+        render();
+        return;
+      }
       try {
         const fbApp = initializeApp(FIREBASE_CONFIG);
         cloud.auth = getAuth(fbApp);
@@ -1046,6 +1067,7 @@
         attachCloudListeners();
       } catch (err) {
         cloud.enabled = false;
+        cloud.synced = true;
         cloud.error = err.message || "Firebase unreachable";
         render();
       }
@@ -1111,20 +1133,32 @@
       onSnapshot(cloudDoc("settings", "main"), (snap) => {
         if (snap.exists()) {
           const data = snap.data();
-          store.ownerName = data.ownerName ?? store.ownerName;
+          store.ownerName = data.ownerName ?? "";
           store.siteTitle = data.siteTitle ?? store.siteTitle;
           store.siteSubtitle = data.siteSubtitle ?? store.siteSubtitle;
           store.welcomeText = data.welcomeText ?? store.welcomeText;
-          store.showLeaderboard = data.showLeaderboard ?? store.showLeaderboard;
+          store.showLeaderboard = data.showLeaderboard !== undefined ? data.showLeaderboard : store.showLeaderboard;
+          store.rankEnabled = data.rankEnabled !== undefined ? data.rankEnabled : store.rankEnabled;
           store.exams = data.exams ?? store.exams;
           store.lectures = data.lectures ?? store.lectures;
           store.phrases = data.phrases ?? store.phrases;
-          if (data.users) store.users = data.users;
+          store.users = Array.isArray(data.users) ? data.users : [];
+          if (!store.ownerName || store.users.length === 0) {
+            safeSetStorage(SESSION_KEY, "");
+          }
           safeSetStorage(STORAGE_KEY, JSON.stringify(store));
-          cloud.synced = true;
-          render();
+        } else {
+          store.ownerName = "";
+          store.users = [];
+          safeSetStorage(SESSION_KEY, "");
+          safeSetStorage(STORAGE_KEY, JSON.stringify(store));
         }
-      }, () => {});
+        cloud.synced = true;
+        render();
+      }, () => {
+        cloud.synced = true;
+        render();
+      });
 
       onSnapshot(cloudDoc("answerKey", "meta"), (snap) => {
         if (snap.exists()) {
@@ -1132,14 +1166,14 @@
         }
       }, () => {});
 
+      pullChunkedAnswerKey();
+
       onSnapshot(cloudCol("results"), (snap) => {
         const list = [];
         snap.forEach(d => list.push({ id: d.id, ...d.data() }));
-        if (list.length > 0) {
-          store.results = list;
-          safeSetStorage(STORAGE_KEY, JSON.stringify(store));
-          render();
-        }
+        store.results = list;
+        safeSetStorage(STORAGE_KEY, JSON.stringify(store));
+        render();
       }, () => {});
 
       onSnapshot(cloudCol("appeals"), (snap) => {
@@ -1153,12 +1187,15 @@
 
     async function pushCloudState(syncItems = false) {
       if (!cloud.ready || !cloud.uid) return;
+      if (!store.ownerName || store.users.length === 0) return;
+
       await setDoc(cloudDoc("settings", "main"), {
         ownerName: store.ownerName,
         siteTitle: store.siteTitle,
         siteSubtitle: store.siteSubtitle,
         welcomeText: store.welcomeText,
         showLeaderboard: store.showLeaderboard,
+        rankEnabled: store.rankEnabled,
         exams: store.exams,
         lectures: store.lectures,
         phrases: store.phrases,
@@ -1167,7 +1204,7 @@
       }, { merge: true });
 
       const currentUser = getCurrentUser();
-      if (currentUser && currentUser.isAdmin) {
+      if (currentUser && isAdminUser(currentUser)) {
         await setDoc(cloudDoc("admins", cloud.uid), { name: currentUser.name, active: true }, { merge: true });
         if (syncItems) {
           await pushChunkedAnswerKey();
@@ -1228,6 +1265,16 @@
       const savedName = safeGetStorage(SESSION_KEY);
       if (!savedName) return null;
       return store.users.find(u => normalizeName(u.name) === normalizeName(savedName)) || null;
+    }
+
+    function isPrimaryUser(user) {
+      if (!user) return false;
+      return Boolean(user.isPrimary || (store.ownerName && normalizeName(user.name) === normalizeName(store.ownerName)));
+    }
+
+    function isAdminUser(user) {
+      if (!user) return false;
+      return Boolean(isPrimaryUser(user) || user.isAdmin);
     }
 
     function normalizeName(s) {
@@ -1304,6 +1351,27 @@
           };
         }
         draw();
+      });
+    }
+
+    function showThreeOptionModal({ title, body, opt1Text, opt2Text }) {
+      return new Promise((resolve) => {
+        const root = document.getElementById("modal-root");
+        root.innerHTML = `
+          <div class="modal-backdrop">
+            <div class="modal-box">
+              <h2>${escapeHtml(title)}</h2>
+              <p class="muted">${escapeHtml(body)}</p>
+              <div class="stack-sm">
+                <button class="btn btn-primary" id="m3-opt1">${escapeHtml(opt1Text)}</button>
+                <button class="btn" id="m3-opt2">${escapeHtml(opt2Text)}</button>
+                <button class="btn btn-ghost" style="width:100%" id="m3-cancel">إلغاء</button>
+              </div>
+            </div>
+          </div>`;
+        document.getElementById("m3-opt1").onclick = () => { root.innerHTML = ""; resolve(1); };
+        document.getElementById("m3-opt2").onclick = () => { root.innerHTML = ""; resolve(2); };
+        document.getElementById("m3-cancel").onclick = () => { root.innerHTML = ""; resolve(0); };
       });
     }
 
@@ -1558,6 +1626,18 @@
         r => normalizeName(r.name) === normalizeName(user.name)
       );
       const isFirstAttempt = !existingFirst;
+      const canRecordRank = Boolean(qz.isAllQuestions && store.rankEnabled && isFirstAttempt);
+
+      let rankMessage = "";
+      if (!qz.isAllQuestions) {
+        rankMessage = "تدريب على محاضرة فردية — الرانك بيحسب أول محاولة في امتحان (كل الصور) فقط.";
+      } else if (!store.rankEnabled) {
+        rankMessage = "تسجيل الرانك مقفول حالياً من الأدمن — المحاولة دي للتدريب فقط.";
+      } else if (!isFirstAttempt) {
+        rankMessage = "الرانك بيحسب أول محاولة بس في (كل الصور)، فدي محاولة تدريب.";
+      } else {
+        rankMessage = "اتسجلت في الرانك كأول محاولة ليك في (كل الصور) ✓";
+      }
 
       const attemptRecord = {
         id: "res_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
@@ -1570,11 +1650,12 @@
         pct,
         durationSec,
         ts: Date.now(),
-        isFirstAttempt,
+        isFirstAttempt: canRecordRank,
+        rankMessage,
         answers: qz.answers
       };
 
-      if (isFirstAttempt) {
+      if (canRecordRank) {
         const lbEntry = {
           id: normalizeName(user.name).replace(/[^a-z0-9\u0600-\u06FF]/g, "_"),
           name: user.name,
@@ -1625,6 +1706,21 @@
       const app = document.getElementById("app");
       const user = getCurrentUser();
 
+      if (cloud.enabled && !cloud.synced) {
+        app.innerHTML = `
+          <div class="topbar">
+            <span class="badge badge-accent">جاري الاتصال بالسحابة...</span>
+            <div class="topbar-actions">${renderThemeToggleBtn()}</div>
+          </div>
+          <div class="card stack" style="text-align:center">
+            <h2>جاري تحميل بيانات الموقع...</h2>
+            <p class="muted">ثواني وهيدخلك أوتوماتيك.</p>
+          </div>
+        `;
+        bindGlobalThemeToggle();
+        return;
+      }
+
       if (!store.ownerName) {
         ui.screen = "setup";
       } else if (!user && ui.screen !== "how") {
@@ -1667,14 +1763,12 @@
       bindGlobalThemeToggle();
     }
 
-    function renderModeBadge() { return ""; }
-
     /* --- 10.1 FIRST-RUN SETUP --- */
     function renderSetupScreen() {
       return `
         <div class="topbar">
           <span class="badge badge-accent">إعداد أول مرة</span>
-          ${renderThemeToggleBtn()}
+          <div class="topbar-actions">${renderThemeToggleBtn()}</div>
         </div>
         <div class="card stack">
           <div>
@@ -1701,6 +1795,10 @@
 
     function bindSetupEvents() {
       document.getElementById("setup-submit").onclick = async () => {
+        if (cloud.enabled && !cloud.synced) {
+          toast("استنى لحظة السحابة بتحمل...");
+          return;
+        }
         const name = document.getElementById("setup-name").value.trim().replace(/\s+/g, " ");
         const p1 = document.getElementById("setup-p1").value;
         const p2 = document.getElementById("setup-p2").value;
@@ -1743,7 +1841,7 @@
       return `
         <div class="topbar">
           <span class="badge">${escapeHtml(store.siteSubtitle)}</span>
-          ${renderThemeToggleBtn()}
+          <div class="topbar-actions">${renderThemeToggleBtn()}</div>
         </div>
 
         <div class="card stack">
@@ -1824,8 +1922,9 @@
             render();
             return;
           }
-          if (found.passwordHash || found.isAdmin || found.isPrimary) {
-            ui.loginStep = "password";
+          ui.loginName = found.name;
+          if (found.passwordHash || isAdminUser(found)) {
+            ui.loginStep = found.passwordHash ? "password" : "set_password";
           } else {
             ui.loginStep = "set_password";
           }
@@ -1894,62 +1993,63 @@
       const totalCount = unlockedItems.length;
       const pendingAppealsCount = store.appeals.filter(a => a.status === "pending").length;
       const hasPersonalWelcome = Boolean(user.customWelcome && user.customWelcome.trim());
+      const admin = isAdminUser(user);
 
       return `
         <div class="topbar">
-          <div class="row" style="flex-wrap:wrap">
+          <div class="topbar-group">
             <span class="badge badge-accent">أهلاً يا ${escapeHtml(user.name)}</span>
-            ${store.showLeaderboard || user.isAdmin ? `<button class="btn btn-sm" id="top-lb-btn" style="border-color:var(--accent);color:var(--accent)">🏆 الرانك</button>` : ""}
-            ${user.isAdmin ? `<button class="btn btn-sm" id="open-admin-btn">الإعدادات ${pendingAppealsCount ? `(${toArabicDigits(pendingAppealsCount)})` : ""}</button>` : ""}
+            ${store.showLeaderboard || admin ? `<button class="btn btn-sm" id="top-lb-btn" style="border-color:var(--accent);color:var(--accent)">🏆 الرانك</button>` : ""}
+            ${admin ? `<button class="btn btn-sm" id="open-admin-btn">الإعدادات ${pendingAppealsCount ? `(${toArabicDigits(pendingAppealsCount)})` : ""}</button>` : ""}
           </div>
-          <div class="row">
+          <div class="topbar-actions">
             ${timer ? `
               <button class="timer-pill" id="timer-toggle" title="العد التنازلي للامتحانات">
                 <span>⏱</span>
                 <span>${toArabicDigits(timer.days)}d</span>
               </button>
-            ` : ""}
-            ${renderThemeToggleBtn()}
-          </div>
-        </div>
+    async function pullChunkedAnswerKey(retries = 3) {
+      if (!cloud.ready || !cloud.uid) return false;
+      for (let attempt = 1; attempt <= retries; attempt++) {
+        try {
+          const snap = await getDocs(cloudCol("answerKeyChunks"));
+          if (snap.empty) return false;
+          const chunks = [];
+          snap.forEach(d => chunks.push(d.data()));
+          chunks.sort((a, b) => a.index - b.index);
+          const merged = [];
+          for (const ch of chunks) {
+            const dec = deobfuscatePayload(ch.blob);
+            if (dec && Array.isArray(dec.items)) {
+              merged.push(...dec.items);
+            }
+          }
+          if (merged.length > 0) {
+            unlockedItems = merged;
+            store.keyBlob = obfuscatePayload({ version: SCHEMA_VERSION, items: unlockedItems });
+            store.lectures = Array.from(new Set(unlockedItems.map(x => x.lecture)));
+            safeSetStorage(STORAGE_KEY, JSON.stringify(store));
+            cloud.imagesLoaded = true;
+            render();
+            return true;
+          }
+        } catch (e) {
+          if (attempt < retries) {
+            await new Promise(r => setTimeout(r, 900 * attempt));
+          }
+        }
+      }
+      return false;
+    }
 
-        ${timer && ui.timerExpanded ? `
-          <div class="card card-tight stack-sm">
-            <div class="row-between">
-              <strong class="small">مواعيد الامتحانات</strong>
-              <span class="mono small muted">العد التنازلي</span>
-            </div>
-            ${timer.all.map(ex => {
-              const d = Math.floor(ex.ms / 86400000);
-              const h = Math.floor((ex.ms / 3600000) % 24);
-              const m = Math.floor((ex.ms / 60000) % 60);
-              return `
-                <div class="row-between small" style="padding:4px 0;border-top:1px solid var(--border)">
-                  <span class="ltr">${escapeHtml(ex.name)}</span>
-                  <span class="mono" style="color:var(--accent)">${toArabicDigits(d)}d ${toArabicDigits(h)}h ${toArabicDigits(m)}m</span>
-                </div>`;
-            }).join("")}
-          </div>
-        ` : ""}
-
-        ${hasPersonalWelcome ? `
-          <div class="personal-welcome-hero">
-            <div class="personal-welcome-text">${escapeHtml(user.customWelcome)}</div>
-          </div>
-        ` : ""}
-
-        <div class="card stack" style="${!hasPersonalWelcome ? "text-align:center" : ""}">
-          <div>
-            <h1>${escapeHtml(store.siteTitle)}</h1>
-            <p class="muted small">${escapeHtml(store.siteSubtitle)}</p>
-          </div>
-          <div style="white-space:pre-line;font-size:${hasPersonalWelcome ? "0.9rem" : "1.02rem"};color:var(--text)">${escapeHtml(store.welcomeText)}</div>
-        </div>
-
-        <div class="card stack">
+    function attachCloudListeners() {
+// ... existing code ... -->
           <div class="row-between">
             <h2>اختار المحاضرة</h2>
-            <span class="mono small muted">${toArabicDigits(totalCount)} صورة</span>
+            <div class="row">
+              ${cloud.enabled && !cloud.imagesLoaded ? `<span class="badge small">جاري تحميل الصور...</span>` : ""}
+              <span class="mono small muted">${toArabicDigits(totalCount)} صورة</span>
+            </div>
           </div>
           <div class="lecture-grid">
             <button class="lecture-item ${ui.selectedLecture === "ALL" ? "active" : ""}" data-lec="ALL">
@@ -2050,7 +2150,7 @@
         <div class="topbar">
           <button class="btn-ghost small" id="study-back">← رجوع للرئيسية</button>
           <h2>وضع المذاكرة</h2>
-          ${renderThemeToggleBtn()}
+          <div class="topbar-actions">${renderThemeToggleBtn()}</div>
         </div>
 
         <div class="card stack-sm">
@@ -2119,7 +2219,7 @@
         <div class="topbar">
           <button class="btn-ghost small" id="quit-quiz" aria-label="إنهاء الكويز">✕ خروج</button>
           <span class="mono small">سؤال ${toArabicDigits(idx + 1)} من ${toArabicDigits(total)}</span>
-          <div class="row">
+          <div class="topbar-actions">
             <span class="badge badge-accent mono">صح ${toArabicDigits(qz.correctCount)}</span>
             ${renderThemeToggleBtn()}
           </div>
@@ -2240,7 +2340,7 @@
       return `
         <div class="topbar">
           <span class="badge">${att.mode === "mcq" ? "MCQ" : "كتابة"}</span>
-          ${renderThemeToggleBtn()}
+          <div class="topbar-actions">${renderThemeToggleBtn()}</div>
         </div>
 
         <div class="card stack" style="text-align:center;align-items:center">
@@ -2251,11 +2351,9 @@
             <span class="badge mono">⏱ ${formatDuration(att.durationSec)}</span>
           </div>
 
-          ${!att.isFirstAttempt ? `
-            <p class="small" style="color:var(--warn);font-weight:700">الرانك بيحسب أول محاولة بس، فدي محاولة تدريب.</p>
-          ` : `
-            <p class="small" style="color:var(--accent);font-weight:700">اتسجلت في الرانك كأول محاولة ليك.</p>
-          `}
+          <p class="small" style="color:${att.isFirstAttempt ? "var(--accent)" : "var(--warn)"};font-weight:700">
+            ${escapeHtml(att.rankMessage)}
+          </p>
         </div>
 
         <div class="stack-sm">
@@ -2289,7 +2387,7 @@
       return `
         <div class="topbar">
           <button class="btn-ghost small" id="rev-back">← رجوع للنتيجة</button>
-          <div class="row">
+          <div class="topbar-actions">
             <span class="badge badge-danger mono">غلطاتك: ${toArabicDigits(mistakes.length)}</span>
             ${renderThemeToggleBtn()}
           </div>
@@ -2359,6 +2457,7 @@
             correctAnswer: m.item.answer,
             reason: reason || "بدون تعليق",
             status: "pending",
+            decidedBy: "",
             resultId: ui.lastAttempt.id,
             ts: Date.now()
           };
@@ -2386,20 +2485,25 @@
         <div class="topbar">
           <button class="btn-ghost small" id="lb-back">← رجوع</button>
           <h2>الرانك</h2>
-          ${renderThemeToggleBtn()}
+          <div class="topbar-actions">${renderThemeToggleBtn()}</div>
         </div>
 
-        ${!store.showLeaderboard && !user.isAdmin ? `
+        ${!store.showLeaderboard && !isAdminUser(user) ? `
           <div class="card"><p class="muted">الرانك مخفي حالياً من اللي ماسك الموقع.</p></div>
         ` : (
           !isHttpProtocol && store.results.length === 0 ? `
             <div class="card"><p class="muted">الرانك مش متاح دلوقتي.</p></div>
           ` : (
             sorted.length === 0 ? `
-              <div class="card"><p class="muted">الرانك فاضي لسه. أول واحد يسلّم هيظهر هنا.</p></div>
+              <div class="card"><p class="muted">الرانك فاضي لسه. أول واحد يسلّم امتحان (كل الصور) هيظهر هنا.</p></div>
             ` : `
               <div class="card stack-sm">
-                <p class="small muted">الترتيب بالنسب المئوية لأول محاولة لكل اسم، ولو اتساووا الأسرع يكسب.</p>
+                <div class="row-between">
+                  <p class="small muted">الترتيب بالنسب المئوية لأول محاولة في (كل الصور).</p>
+                  <span class="badge ${store.rankEnabled ? "badge-accent" : "badge-danger"}">
+                    ${store.rankEnabled ? "شغال" : "مقفول"}
+                  </span>
+                </div>
                 ${sorted.map((r, idx) => {
                   const isMe = normalizeName(r.name) === normalizeName(user.name);
                   return `
@@ -2437,7 +2541,7 @@
         <div class="topbar">
           <button class="btn-ghost small" id="how-back">← رجوع</button>
           <h2>إزاي الموقع بيشتغل</h2>
-          ${renderThemeToggleBtn()}
+          <div class="topbar-actions">${renderThemeToggleBtn()}</div>
         </div>
 
         <div class="card stack">
@@ -2459,7 +2563,7 @@
           </div>
           <div>
             <h3>٥. الرانك والعد التنازلي</h3>
-            <p class="muted">الرانك بيسجل أول محاولة ليك بس وبتترتب بالنسبة المئوية ثم الوقت (وتقدر تدخل تمتحن للتدريب بعد كده براحتك). وفي ركن الصفحة الرئيسية هتلاقي عد تنازلي بسيط لأقرب امتحان، لو دوست عليه بيعرضلك باقي الجدول.</p>
+            <p class="muted">الرانك بيسجل أول محاولة ليك في امتحان (كل الصور) بس وبتترتب بالنسبة المئوية ثم الوقت (وتقدر تدخل تمتحن للتدريب بعد كده براحتك). وفي ركن الصفحة الرئيسية هتلاقي عد تنازلي بسيط لأقرب امتحان، لو دوست عليه بيعرضلك باقي الجدول.</p>
           </div>
         </div>
       `;
@@ -2474,7 +2578,7 @@
 
     /* --- 10.9 ADMIN PANEL --- */
     function renderAdminScreen(user) {
-      if (!user || !user.isAdmin) {
+      if (!user || !isAdminUser(user)) {
         ui.screen = "welcome";
         return "";
       }
@@ -2492,7 +2596,7 @@
         <div class="topbar">
           <button class="btn-ghost small" id="adm-exit">← رجوع للموقع</button>
           <h2>لوحة التحكم</h2>
-          ${renderThemeToggleBtn()}
+          <div class="topbar-actions">${renderThemeToggleBtn()}</div>
         </div>
 
         <div class="tabs-bar">
@@ -2503,17 +2607,18 @@
           `).join("")}
         </div>
 
-        ${ui.adminTab === "names" ? renderAdminNamesTab() : ""}
+        ${ui.adminTab === "names" ? renderAdminNamesTab(user) : ""}
         ${ui.adminTab === "welcome" ? renderAdminWelcomeTab() : ""}
         ${ui.adminTab === "phrases" ? renderAdminPhrasesTab() : ""}
         ${ui.adminTab === "key" ? renderAdminKeyTab() : ""}
         ${ui.adminTab === "lectures" ? renderAdminLecturesTab() : ""}
-        ${ui.adminTab === "appeals" ? renderAdminAppealsTab() : ""}
+        ${ui.adminTab === "appeals" ? renderAdminAppealsTab(user) : ""}
         ${ui.adminTab === "settings" ? renderAdminSettingsTab(user) : ""}
       `;
     }
 
-    function renderAdminNamesTab() {
+    function renderAdminNamesTab(currentUser) {
+      const ownerMode = isPrimaryUser(currentUser);
       return `
         <div class="card stack">
           <h3>إضافة أسماء للدفعة</h3>
@@ -2525,35 +2630,45 @@
           <div class="row-between">
             <h3>المسجلين (${toArabicDigits(store.users.length)})</h3>
           </div>
-          ${store.users.map((u, idx) => `
-            <div class="card card-tight stack-sm" style="background:var(--bg)">
-              <div class="row-between">
-                <div>
-                  <strong>${escapeHtml(u.name)}</strong>
-                  ${u.isPrimary ? `<span class="badge badge-accent">المالك</span>` : (u.isAdmin ? `<span class="badge badge-accent">أدمن</span>` : "")}
-                  <div class="small muted">${u.passwordHash ? "عمل باسورد ✓" : "لسه معملش باسورد"}</div>
-                  ${u.customWelcome ? `<div class="small" style="color:var(--accent)">ترحيب خاص: "${escapeHtml(u.customWelcome.slice(0, 35))}${u.customWelcome.length > 35 ? "..." : ""}"</div>` : ""}
+          ${store.users.map((u, idx) => {
+            const targetIsPrimary = isPrimaryUser(u);
+            const rankEntry = store.results.find(r => normalizeName(r.name) === normalizeName(u.name));
+            return `
+              <div class="card card-tight stack-sm" style="background:var(--bg)">
+                <div class="row-between">
+                  <div>
+                    <strong>${escapeHtml(u.name)}</strong>
+                    ${targetIsPrimary ? `<span class="badge badge-accent">المالك</span>` : (u.isAdmin ? `<span class="badge badge-accent">أدمن</span>` : "")}
+                    <div class="small muted">
+                      ${u.passwordHash ? "عمل باسورد ✓" : "لسه معملش باسورد"}
+                      ${rankEntry ? ` • الرانك: ${toArabicDigits(rankEntry.pct)}% (${toArabicDigits(rankEntry.score)}/${toArabicDigits(rankEntry.total)})` : " • لم يمتحن بعد"}
+                    </div>
+                    ${u.customWelcome ? `<div class="small" style="color:var(--accent)">ترحيب خاص: "${escapeHtml(u.customWelcome.slice(0, 35))}${u.customWelcome.length > 35 ? "..." : ""}"</div>` : ""}
+                  </div>
+                  <div class="row">
+                    ${ownerMode && !targetIsPrimary ? `
+                      <button class="btn btn-sm" data-toggle-admin="${idx}">
+                        ${u.isAdmin ? "سحب الأدمن" : "اديه صلاحية أدمن"}
+                      </button>
+                    ` : ""}
+                  </div>
                 </div>
-                <div class="row">
-                  ${!u.isPrimary ? `
-                    <button class="btn btn-sm" data-toggle-admin="${idx}">
-                      ${u.isAdmin ? "سحب الأدمن" : "اديه صلاحية أدمن"}
-                    </button>
-                  ` : ""}
+                <div class="row" style="flex-wrap:wrap">
+                  <button class="btn btn-sm" style="border-color:var(--accent);color:var(--accent)" data-reset-user-rank="${idx}">
+                    تصفير الرانك فقط
+                  </button>
+                  <button class="btn btn-sm" data-edit-user-welcome="${idx}">
+                    رسالة ترحيب خاصة ${u.customWelcome ? "✓" : ""}
+                  </button>
+                  <button class="btn btn-sm" data-edit-user-phrases="${idx}">
+                    جُمل الغلطات (${toArabicDigits((u.customPhrases || []).length)})
+                  </button>
+                  ${!targetIsPrimary ? `<button class="btn btn-sm" data-reset-pass="${idx}">مسح الباسورد</button>` : ""}
+                  ${!targetIsPrimary ? `<button class="btn btn-sm btn-danger" data-del-user="${idx}">حذف</button>` : ""}
                 </div>
               </div>
-              <div class="row" style="flex-wrap:wrap">
-                <button class="btn btn-sm" data-edit-user-welcome="${idx}">
-                  رسالة ترحيب خاصة ${u.customWelcome ? "✓" : ""}
-                </button>
-                <button class="btn btn-sm" data-edit-user-phrases="${idx}">
-                  جُمل الغلطات (${toArabicDigits((u.customPhrases || []).length)})
-                </button>
-                <button class="btn btn-sm" data-reset-pass="${idx}">مسح الباسورد</button>
-                ${!u.isPrimary ? `<button class="btn btn-sm btn-danger" data-del-user="${idx}">حذف</button>` : ""}
-              </div>
-            </div>
-          `).join("")}
+            `;
+          }).join("")}
         </div>
       `;
     }
@@ -2707,10 +2822,13 @@
 
           <div class="row-between">
             <span class="badge badge-accent">${toArabicDigits(unlockedItems.length)} صورة داخلة الكويز</span>
-            <label class="btn btn-sm" style="cursor:pointer">
-              ارفع مفتاح JSON
-              <input type="file" id="upload-key-json" accept=".json,application/json" class="hidden" />
-            </label>
+            <div class="row">
+              <button class="btn btn-sm" id="force-pull-images-btn">تحديث الصور</button>
+              <label class="btn btn-sm" style="cursor:pointer">
+                ارفع مفتاح JSON
+                <input type="file" id="upload-key-json" accept=".json,application/json" class="hidden" />
+              </label>
+            </div>
           </div>
           <input type="text" id="key-search" value="${escapeHtml(ui.adminSearch)}" placeholder="ابحث باسم المرض أو المحاضرة أو رقم السؤال..." />
         </div>
@@ -2771,7 +2889,8 @@
       `;
     }
 
-    function renderAdminAppealsTab() {
+    function renderAdminAppealsTab(currentUser) {
+      const ownerMode = isPrimaryUser(currentUser);
       const pending = store.appeals.filter(a => a.status === "pending");
       const resolved = store.appeals.filter(a => a.status !== "pending");
       return `
@@ -2798,19 +2917,27 @@
           }).join("")}
         </div>
 
-        ${resolved.length > 0 ? `
-          <div class="card stack-sm">
-            <h3>تظلمات اتحكم فيها (${toArabicDigits(resolved.length)})</h3>
-            ${resolved.slice(0, 15).map(ap => `
-              <div class="table-row small">
-                <span>${escapeHtml(ap.studentName)} · <span class="ltr">${escapeHtml(ap.typedAnswer)}</span></span>
+        <div class="card stack-sm">
+          <h3>تظلمات اتحكم فيها (${toArabicDigits(resolved.length)})</h3>
+          ${resolved.length === 0 ? `<p class="small muted">مفيش تظلمات اتحكم فيها قبل كده.</p>` : ""}
+          ${resolved.map(ap => `
+            <div class="card card-tight stack-sm" style="background:var(--bg)">
+              <div class="row-between small">
+                <span><strong>${escapeHtml(ap.studentName)}</strong> · <span class="ltr">${escapeHtml(ap.typedAnswer)}</span> (الصح: <span class="ltr">${escapeHtml(ap.correctAnswer)}</span>)</span>
                 <span class="badge ${ap.status === "accepted" ? "badge-accent" : "badge-danger"}">
-                  ${ap.status === "accepted" ? "اتقبلت" : "اترفضت"}
+                  ${ap.status === "accepted" ? "اتقبلت ✓" : "اترفضت ✕"}
                 </span>
               </div>
-            `).join("")}
-          </div>
-        ` : ""}
+              ${ap.decidedBy ? `<div class="small muted">حكم فيها: <strong>${escapeHtml(ap.decidedBy)}</strong></div>` : ""}
+              ${ownerMode ? `
+                <div class="row" style="flex-wrap:wrap">
+                  ${ap.status !== "accepted" ? `<button class="btn btn-sm" style="border-color:var(--accent);color:var(--accent)" data-ap-override-accept="${ap.id}">تغيير لـ صح (المالك)</button>` : ""}
+                  ${ap.status !== "rejected" ? `<button class="btn btn-sm btn-danger" data-ap-override-reject="${ap.id}">تغيير لـ مرفوض (المالك)</button>` : ""}
+                </div>
+              ` : ""}
+            </div>
+          `).join("")}
+        </div>
       `;
     }
 
@@ -2818,6 +2945,16 @@
       return `
         <div class="card stack">
           <div class="row-between">
+            <div>
+              <strong>نظام تسجيل الرانك</strong>
+              <div class="small muted">${store.rankEnabled ? "شغال — بيحسب أول محاولة في (كل الصور)" : "مقفول — الامتحانات للتدريب فقط"}</div>
+            </div>
+            <button class="btn btn-sm ${store.rankEnabled ? "btn-danger" : "btn-primary"}" id="toggle-rank-enabled">
+              ${store.rankEnabled ? "إيقاف الرانك" : "تشغيل الرانك"}
+            </button>
+          </div>
+
+          <div class="row-between" style="padding-top:10px;border-top:1px solid var(--border)">
             <div>
               <strong>إظهار الرانك للاعبين</strong>
               <div class="small muted">اقفلها لو مش عايز الترتيب يبان</div>
@@ -2847,7 +2984,7 @@
             </label>
           </div>
 
-          ${user.isPrimary ? `
+          ${isPrimaryUser(user) ? `
             <div style="padding-top:10px;border-top:1px solid var(--border)">
               <button class="btn btn-danger" id="wipe-db-btn">مسح كل البيانات وإعادة الضبط</button>
             </div>
@@ -2935,7 +3072,37 @@
       }
     }
 
+    async function applyAppealScoreChange(ap, newStatus) {
+      const oldStatus = ap.status;
+      if (oldStatus === newStatus) return;
+      ap.status = newStatus;
+
+      const lbRow = store.results.find(r => normalizeName(r.name) === normalizeName(ap.studentName));
+      if (lbRow) {
+        if (newStatus === "accepted" && oldStatus !== "accepted") {
+          lbRow.score = Math.min(lbRow.total, lbRow.score + 1);
+          lbRow.pct = Math.round((lbRow.score / lbRow.total) * 100);
+        } else if (oldStatus === "accepted" && newStatus !== "accepted") {
+          lbRow.score = Math.max(0, lbRow.score - 1);
+          lbRow.pct = Math.round((lbRow.score / lbRow.total) * 100);
+        }
+        if (cloud.ready && cloud.uid) {
+          try {
+            await updateDoc(cloudDoc("results", lbRow.id), { score: lbRow.score, pct: lbRow.pct });
+          } catch (e) {}
+        }
+      }
+      if (cloud.ready && cloud.uid) {
+        try {
+          await updateDoc(cloudDoc("appeals", ap.id), { status: newStatus, decidedBy: ap.decidedBy || "" });
+        } catch (e) {}
+      }
+      saveStore(false, false);
+    }
+
     function bindAdminEvents(user) {
+      const ownerMode = isPrimaryUser(user);
+
       document.getElementById("adm-exit").onclick = () => {
         ui.screen = "welcome";
         render();
@@ -2977,7 +3144,9 @@
 
         document.querySelectorAll("[data-toggle-admin]").forEach(btn => {
           btn.onclick = () => {
+            if (!ownerMode) return;
             const idx = Number(btn.getAttribute("data-toggle-admin"));
+            if (isPrimaryUser(store.users[idx])) return;
             store.users[idx].isAdmin = !store.users[idx].isAdmin;
             saveStore(true, false);
             notifySave();
@@ -2985,9 +3154,40 @@
           };
         });
 
+        document.querySelectorAll("[data-reset-user-rank]").forEach(btn => {
+          btn.onclick = async () => {
+            const idx = Number(btn.getAttribute("data-reset-user-rank"));
+            const target = store.users[idx];
+            if (!target) return;
+            const matchingResults = store.results.filter(r => normalizeName(r.name) === normalizeName(target.name));
+            if (matchingResults.length === 0) {
+              toast(`"${target.name}" ملوش نتيجة متسجلة في الرانك أصلاً.`);
+              return;
+            }
+            const ok = await showConfirmModal({
+              title: "تصفير الرانك للطالب ده بس؟",
+              body: `هيمسح نتيجة "${target.name}" من جدول الرانك فقط (حسابه وباسورده وكل باقي البيانات هتفضل زي ما هي).`,
+              confirmText: "أيوه، صفّر رانكه",
+              danger: true
+            });
+            if (ok) {
+              store.results = store.results.filter(r => normalizeName(r.name) !== normalizeName(target.name));
+              safeSetStorage(STORAGE_KEY, JSON.stringify(store));
+              if (cloud.ready && cloud.uid) {
+                for (const r of matchingResults) {
+                  try { await deleteDoc(cloudDoc("results", r.id)); } catch (e) {}
+                }
+              }
+              toast(`تم تصفير رانك "${target.name}" فقط ✓`);
+              render();
+            }
+          };
+        });
+
         document.querySelectorAll("[data-reset-pass]").forEach(btn => {
           btn.onclick = () => {
             const idx = Number(btn.getAttribute("data-reset-pass"));
+            if (isPrimaryUser(store.users[idx])) return;
             store.users[idx].passwordHash = "";
             saveStore(true, false);
             toast("اتمسح الباسورد — هيختار واحد جديد أول ما يدخل وتقدمه محفوظ.");
@@ -3016,6 +3216,7 @@
         document.querySelectorAll("[data-del-user]").forEach(btn => {
           btn.onclick = async () => {
             const idx = Number(btn.getAttribute("data-del-user"));
+            if (isPrimaryUser(store.users[idx])) return;
             const ok = await showConfirmModal({
               title: "حذف الاسم؟",
               body: `متأكد إنك عايز تمسح "${store.users[idx].name}" من القائمة؟`,
@@ -3160,413 +3361,14 @@
 
       // Tab 4: Key & Images + PDF Extractor + Add New Question + Delete Question
       if (ui.adminTab === "key") {
+        const pullBtn = document.getElementById("force-pull-images-btn");
+        if (pullBtn) {
+          pullBtn.onclick = async () => {
+            toast("جاري سحب أحدث الصور من السحابة...");
+            const ok = await pullChunkedAnswerKey(3);
+            toast(ok ? "تم تحديث الصور بنجاح ✓" : "مفيش صور مرفوعة على السحابة لسه.");
+          };
+        }
+
         const pdfInp = document.getElementById("extract-pdf-inp");
-        if (pdfInp) {
-          pdfInp.onchange = (e) => {
-            const file = e.target.files?.[0];
-            if (file) extractPhotosFromHandoutPDF(file);
-          };
-        }
-
-        const addQBtn = document.getElementById("add-new-question-btn");
-        if (addQBtn) {
-          addQBtn.onclick = () => {
-            const lectures = Array.from(new Set([...store.lectures, ...unlockedItems.map(i => i.lecture)]));
-            const root = document.getElementById("modal-root");
-            let uploadedDataUrl = "";
-            root.innerHTML = `
-              <div class="modal-backdrop">
-                <div class="modal-box">
-                  <h2>إضافة سؤال جديد</h2>
-                  <div>
-                    <label class="field-label">صورة المرض من جهازك</label>
-                    <label class="btn" style="cursor:pointer">
-                      <span id="new-q-img-label">اختار صورة من المعرض</span>
-                      <input type="file" id="new-q-img-inp" accept="image/*" class="hidden" />
-                    </label>
-                  </div>
-                  <div>
-                    <label class="field-label">الإجابة الصح (English)</label>
-                    <input id="new-q-ans" class="ltr" type="text" placeholder="e.g. Pemphigus vulgaris" />
-                  </div>
-                  <div>
-                    <label class="field-label">الأسماء البديلة (اختياري - مفصولة بفاصلة ,)</label>
-                    <input id="new-q-ali" class="ltr" type="text" placeholder="e.g. PV, Autoimmune blistering" />
-                  </div>
-                  <div>
-                    <label class="field-label">المحاضرة</label>
-                    <select id="new-q-lec" class="ltr">
-                      ${lectures.map(l => `<option value="${escapeHtml(l)}">${escapeHtml(l)}</option>`).join("")}
-                    </select>
-                  </div>
-                  <p id="new-q-err" class="small" style="color:var(--danger)"></p>
-                  <div class="grid-2">
-                    <button class="btn" id="new-q-cancel">إلغاء</button>
-                    <button class="btn btn-primary" id="new-q-save">إضافة وحفظ</button>
-                  </div>
-                </div>
-              </div>`;
-
-            document.getElementById("new-q-img-inp").onchange = (e) => {
-              const file = e.target.files?.[0];
-              if (!file) return;
-              const reader = new FileReader();
-              reader.onload = () => {
-                const img = new Image();
-                img.onload = () => {
-                  const maxW = 900;
-                  const scale = Math.min(1, maxW / img.width);
-                  const c = document.createElement("canvas");
-                  c.width = Math.round(img.width * scale);
-                  c.height = Math.round(img.height * scale);
-                  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
-                  uploadedDataUrl = c.toDataURL("image/jpeg", 0.78);
-                  document.getElementById("new-q-img-label").textContent = "تم اختيار الصورة ✓";
-                };
-                img.src = reader.result;
-              };
-              reader.readAsDataURL(file);
-            };
-
-            document.getElementById("new-q-cancel").onclick = () => { root.innerHTML = ""; };
-            document.getElementById("new-q-save").onclick = () => {
-              const ans = document.getElementById("new-q-ans").value.trim();
-              const ali = document.getElementById("new-q-ali").value.split(",").map(s => s.trim()).filter(Boolean);
-              const lec = document.getElementById("new-q-lec").value.trim() || "General";
-              const err = document.getElementById("new-q-err");
-
-              if (!uploadedDataUrl) {
-                err.textContent = "اختار صورة للسؤال الأول.";
-                return;
-              }
-              if (!ans) {
-                err.textContent = "اكتب اسم المرض بالإنجليزي.";
-                return;
-              }
-
-              const nextNum = unlockedItems.length + 1;
-              const newId = "q" + String(nextNum).padStart(3, "0") + "_" + Date.now().toString(36).slice(-3);
-              unlockedItems.unshift({
-                id: newId,
-                lecture: lec,
-                answer: ans,
-                aliases: ali,
-                pdfPage: null,
-                img: uploadedDataUrl
-              });
-              store.keyBlob = obfuscatePayload({ version: SCHEMA_VERSION, items: unlockedItems });
-              saveStore(true, true);
-              root.innerHTML = "";
-              toast("تمت إضافة السؤال الجديد وحفظه!");
-              render();
-            };
-          };
-        }
-
-        document.getElementById("key-search").oninput = (e) => {
-          ui.adminSearch = e.target.value;
-          render();
-        };
-
-        document.getElementById("upload-key-json").onchange = (e) => {
-          const file = e.target.files?.[0];
-          if (!file) return;
-          const reader = new FileReader();
-          reader.onload = async () => {
-            try {
-              const parsed = JSON.parse(reader.result);
-              if (!Array.isArray(parsed.items)) throw new Error("Invalid format");
-              unlockedItems = parsed.items;
-              store.keyBlob = obfuscatePayload({ version: parsed.version || SCHEMA_VERSION, items: unlockedItems });
-              store.lectures = Array.from(new Set(unlockedItems.map(x => x.lecture)));
-              saveStore(true, true);
-              toast(`تم تحديث المفتاح (${toArabicDigits(unlockedItems.length)} صورة).`);
-              render();
-            } catch (err) {
-              toast("ملف JSON مش مظبوط.");
-            }
-          };
-          reader.readAsText(file);
-        };
-
-        document.querySelectorAll("[data-replace-img]").forEach(inp => {
-          inp.onchange = (e) => {
-            const id = inp.getAttribute("data-replace-img");
-            const file = e.target.files?.[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = () => {
-              const item = unlockedItems.find(x => x.id === id);
-              if (item) {
-                item.img = reader.result;
-                store.keyBlob = obfuscatePayload({ version: SCHEMA_VERSION, items: unlockedItems });
-                saveStore(true, true);
-                notifySave();
-                render();
-              }
-            };
-            reader.readAsDataURL(file);
-          };
-        });
-
-        document.querySelectorAll("[data-edit-item]").forEach(btn => {
-          btn.onclick = () => {
-            const id = btn.getAttribute("data-edit-item");
-            const item = unlockedItems.find(x => x.id === id);
-            if (!item) return;
-            const root = document.getElementById("modal-root");
-            root.innerHTML = `
-              <div class="modal-backdrop">
-                <div class="modal-box">
-                  <h2>تعديل ${escapeHtml(item.id)}</h2>
-                  <div>
-                    <label class="field-label">الإجابة الصح (English)</label>
-                    <input id="ed-ans" class="ltr" type="text" value="${escapeHtml(item.answer)}" />
-                  </div>
-                  <div>
-                    <label class="field-label">الأسماء البديلة (مفصولة بفاصلة ,)</label>
-                    <input id="ed-ali" class="ltr" type="text" value="${escapeHtml((item.aliases || []).join(", "))}" />
-                  </div>
-                  <div>
-                    <label class="field-label">المحاضرة</label>
-                    <input id="ed-lec" class="ltr" type="text" value="${escapeHtml(item.lecture)}" />
-                  </div>
-                  <div class="grid-2">
-                    <button class="btn" id="ed-cancel">إلغاء</button>
-                    <button class="btn btn-primary" id="ed-save">حفظ</button>
-                  </div>
-                </div>
-              </div>`;
-            document.getElementById("ed-cancel").onclick = () => { root.innerHTML = ""; };
-            document.getElementById("ed-save").onclick = () => {
-              item.answer = document.getElementById("ed-ans").value.trim() || item.answer;
-              item.aliases = document.getElementById("ed-ali").value.split(",").map(s => s.trim()).filter(Boolean);
-              item.lecture = document.getElementById("ed-lec").value.trim() || item.lecture;
-              store.keyBlob = obfuscatePayload({ version: SCHEMA_VERSION, items: unlockedItems });
-              saveStore(true, true);
-              root.innerHTML = "";
-              notifySave();
-              render();
-            };
-          };
-        });
-
-        document.querySelectorAll("[data-del-item]").forEach(btn => {
-          btn.onclick = async () => {
-            const id = btn.getAttribute("data-del-item");
-            const idx = unlockedItems.findIndex(x => x.id === id);
-            if (idx === -1) return;
-            const ok = await showConfirmModal({
-              title: "حذف السؤال؟",
-              body: `متأكد إنك عايز تمسح "${unlockedItems[idx].answer}" من الكويز نهائياً؟`,
-              confirmText: "حذف السؤال",
-              danger: true
-            });
-            if (ok) {
-              unlockedItems.splice(idx, 1);
-              store.keyBlob = obfuscatePayload({ version: SCHEMA_VERSION, items: unlockedItems });
-              saveStore(true, true);
-              toast("تم حذف السؤال.");
-              render();
-            }
-          };
-        });
-      }
-
-      // Tab 5: Lectures
-      if (ui.adminTab === "lectures") {
-        document.getElementById("add-lec-btn").onclick = () => {
-          const name = document.getElementById("new-lec-name").value.trim();
-          if (!name) return;
-          if (!store.lectures.includes(name)) store.lectures.push(name);
-          saveStore(true, false);
-          notifySave();
-          render();
-        };
-
-        document.querySelectorAll("[data-rename-lec]").forEach(btn => {
-          btn.onclick = () => {
-            const oldName = btn.getAttribute("data-rename-lec");
-            const root = document.getElementById("modal-root");
-            root.innerHTML = `
-              <div class="modal-backdrop">
-                <div class="modal-box">
-                  <h2>تغيير اسم المحاضرة</h2>
-                  <input id="ren-lec-inp" class="ltr" type="text" value="${escapeHtml(oldName)}" />
-                  <div class="grid-2">
-                    <button class="btn" id="ren-cancel">إلغاء</button>
-                    <button class="btn btn-primary" id="ren-ok">حفظ</button>
-                  </div>
-                </div>
-              </div>`;
-            document.getElementById("ren-cancel").onclick = () => { root.innerHTML = ""; };
-            document.getElementById("ren-ok").onclick = () => {
-              const newName = document.getElementById("ren-lec-inp").value.trim();
-              if (newName && newName !== oldName) {
-                store.lectures = store.lectures.map(l => l === oldName ? newName : l);
-                unlockedItems.forEach(it => { if (it.lecture === oldName) it.lecture = newName; });
-                store.keyBlob = obfuscatePayload({ version: SCHEMA_VERSION, items: unlockedItems });
-                saveStore(true, true);
-                notifySave();
-              }
-              root.innerHTML = "";
-              render();
-            };
-          };
-        });
-      }
-
-      // Tab 6: Appeals
-      if (ui.adminTab === "appeals") {
-        document.querySelectorAll("[data-ap-accept]").forEach(btn => {
-          btn.onclick = async () => {
-            const id = btn.getAttribute("data-ap-accept");
-            const ap = store.appeals.find(a => a.id === id);
-            if (!ap) return;
-            ap.status = "accepted";
-
-            const lbRow = store.results.find(r => normalizeName(r.name) === normalizeName(ap.studentName));
-            if (lbRow) {
-              lbRow.score = Math.min(lbRow.total, lbRow.score + 1);
-              lbRow.pct = Math.round((lbRow.score / lbRow.total) * 100);
-              if (cloud.ready && cloud.uid) {
-                try {
-                  await updateDoc(cloudDoc("results", lbRow.id), { score: lbRow.score, pct: lbRow.pct });
-                } catch (e) {}
-              }
-            }
-            if (cloud.ready && cloud.uid) {
-              try {
-                await updateDoc(cloudDoc("appeals", ap.id), { status: "accepted" });
-              } catch (e) {}
-            }
-            saveStore(false, false);
-            toast("اتقبل التظلم واتعدلت الدرجة.");
-            render();
-          };
-        });
-
-        document.querySelectorAll("[data-ap-reject]").forEach(btn => {
-          btn.onclick = async () => {
-            const id = btn.getAttribute("data-ap-reject");
-            const ap = store.appeals.find(a => a.id === id);
-            if (!ap) return;
-            ap.status = "rejected";
-            if (cloud.ready && cloud.uid) {
-              try {
-                await updateDoc(cloudDoc("appeals", ap.id), { status: "rejected" });
-              } catch (e) {}
-            }
-            saveStore(false, false);
-            toast("اترفض التظلم.");
-            render();
-          };
-        });
-      }
-
-      // Tab 7: Settings
-      if (ui.adminTab === "settings") {
-        document.getElementById("toggle-lb-vis").onclick = () => {
-          store.showLeaderboard = !store.showLeaderboard;
-          saveStore(true, false);
-          notifySave();
-          render();
-        };
-
-        document.querySelectorAll("[data-ex-name]").forEach(inp => {
-          inp.onchange = () => {
-            const i = Number(inp.getAttribute("data-ex-name"));
-            store.exams[i].name = inp.value.trim();
-            saveStore(true, false);
-            notifySave();
-          };
-        });
-        document.querySelectorAll("[data-ex-date]").forEach(inp => {
-          inp.onchange = () => {
-            const i = Number(inp.getAttribute("data-ex-date"));
-            store.exams[i].date = inp.value;
-            saveStore(true, false);
-            notifySave();
-          };
-        });
-        document.querySelectorAll("[data-ex-del]").forEach(btn => {
-          btn.onclick = () => {
-            const i = Number(btn.getAttribute("data-ex-del"));
-            store.exams.splice(i, 1);
-            saveStore(true, false);
-            notifySave();
-            render();
-          };
-        });
-        document.getElementById("add-exam-btn").onclick = () => {
-          store.exams.push({ id: "ex_" + Date.now(), name: "New Exam", date: "2027-01-10T09:00" });
-          saveStore(true, false);
-          notifySave();
-          render();
-        };
-
-        document.getElementById("export-cfg-btn").onclick = () => {
-          const payload = JSON.stringify({ ...store, unlockedItems }, null, 2);
-          const blob = new Blob([payload], { type: "application/json" });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = `derma-quiz-backup-${new Date().toISOString().slice(0, 10)}.json`;
-          a.click();
-          URL.revokeObjectURL(url);
-        };
-
-        document.getElementById("import-cfg-inp").onchange = (e) => {
-          const file = e.target.files?.[0];
-          if (!file) return;
-          const reader = new FileReader();
-          reader.onload = () => {
-            try {
-              const imported = JSON.parse(reader.result);
-              if (imported.unlockedItems) {
-                unlockedItems = imported.unlockedItems;
-                delete imported.unlockedItems;
-                imported.keyBlob = obfuscatePayload({ version: SCHEMA_VERSION, items: unlockedItems });
-              }
-              store = { ...createDefaultStore(), ...imported };
-              saveStore(true, true);
-              toast("تم استرجاع النسخة الاحتياطية.");
-              render();
-            } catch (err) {
-              toast("فشل استيراد الملف.");
-            }
-          };
-          reader.readAsText(file);
-        };
-
-        const wipeBtn = document.getElementById("wipe-db-btn");
-        if (wipeBtn) {
-          wipeBtn.onclick = async () => {
-            const ok = await showConfirmModal({
-              title: "مسح قاعدة البيانات بالكامل؟",
-              body: "هيمسح كل الأسماء، النتائج، التظلمات، والجمل ويرجع الموقع لأول مرة.",
-              confirmText: "امسح الكل",
-              danger: true,
-              doubleConfirm: true
-            });
-            if (ok) {
-              store = createDefaultStore();
-              unlockedItems = [...INITIAL_ITEMS];
-              safeSetStorage(STORAGE_KEY, "");
-              safeSetStorage(SESSION_KEY, "");
-              ui.screen = "setup";
-              render();
-            }
-          };
-        }
-      }
-    }
-
-    /* =========================================================================
-       12. BOOTSTRAP
-       ========================================================================= */
-    render();
-    initCloud();
-  </script>
-</body>
-</html>
+// ... existing code ... -->
