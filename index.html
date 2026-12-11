@@ -613,12 +613,30 @@
   <div id="modal-root"></div>
 
   <script type="module">
-    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import {
-      getFirestore, doc, getDoc, setDoc, updateDoc, deleteDoc,
-      collection, onSnapshot, getDocs
-    } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+    /* Firebase is optional: if its CDN is blocked the site still runs, just without cloud sync. */
+    let FB_APP = null, FB_AUTH = null, FB_DB = null;
+    try {
+      [FB_APP, FB_AUTH, FB_DB] = await Promise.all([
+        import("https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js"),
+        import("https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js"),
+        import("https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js")
+      ]);
+    } catch (e) {
+      FB_APP = null; FB_AUTH = null; FB_DB = null;
+    }
+    const initializeApp = FB_APP ? FB_APP.initializeApp : null;
+    const getAuth = FB_AUTH ? FB_AUTH.getAuth : null;
+    const signInAnonymously = FB_AUTH ? FB_AUTH.signInAnonymously : null;
+    const signInWithCustomToken = FB_AUTH ? FB_AUTH.signInWithCustomToken : null;
+    const getFirestore = FB_DB ? FB_DB.getFirestore : null;
+    const doc = FB_DB ? FB_DB.doc : null;
+    const getDoc = FB_DB ? FB_DB.getDoc : null;
+    const setDoc = FB_DB ? FB_DB.setDoc : null;
+    const updateDoc = FB_DB ? FB_DB.updateDoc : null;
+    const deleteDoc = FB_DB ? FB_DB.deleteDoc : null;
+    const collection = FB_DB ? FB_DB.collection : null;
+    const onSnapshot = FB_DB ? FB_DB.onSnapshot : null;
+    const getDocs = FB_DB ? FB_DB.getDocs : null;
 
     /* =========================================================================
        1. CONFIGURATION & CONSTANTS
@@ -778,117 +796,117 @@
     };
 
     const RAW_SLIDES = [
-      ["Configuration", "Zosteriform configuration", ["Zosteriform", "Dermatomal configuration"], "linear", "config", 3],
-      ["Configuration", "Annular configuration", ["Annular", "Ring shaped lesion"], "annular", "config", 3],
-      ["Configuration", "Arcuate configuration", ["Arcuate", "Partial ring"], "annular", "config", 4],
-      ["Configuration", "Grouped configuration", ["Grouped", "Herpetiform"], "grouped", "config", 5],
-      ["Configuration", "Linear configuration", ["Linear", "Linear lesion"], "linear", "config", 6],
-      ["Configuration", "Reticular configuration", ["Reticular", "Reticulated", "Net-like"], "plaque", "config", 7],
-      ["Configuration", "Scattered configuration", ["Scattered", "Discrete lesions"], "grouped", "config", 8],
-      ["Configuration", "Serpiginous configuration", ["Serpiginous", "Snake-like"], "linear", "config", 9],
-      ["Configuration", "Targetoid configuration", ["Targetoid", "Iris lesion", "Bull's eye lesion"], "target", "config", 10],
-      ["Configuration", "Whorled configuration", ["Whorled", "Blaschkoid"], "linear", "config", 11],
-      ["Configuration", "Circinate configuration", ["Circinate"], "annular", "config", 11],
-      ["Configuration", "Confluent configuration", ["Confluent"], "plaque", "config", 12],
+      ["Configuration of skin lesions", "Zosteriform configuration", ["Zosteriform", "Dermatomal configuration"], "linear", "config", 3],
+      ["Configuration of skin lesions", "Annular configuration", ["Annular", "Ring shaped lesion"], "annular", "config", 3],
+      ["Configuration of skin lesions", "Arcuate configuration", ["Arcuate", "Partial ring"], "annular", "config", 4],
+      ["Configuration of skin lesions", "Grouped configuration", ["Grouped", "Herpetiform"], "grouped", "config", 5],
+      ["Configuration of skin lesions", "Linear configuration", ["Linear", "Linear lesion"], "linear", "config", 6],
+      ["Configuration of skin lesions", "Reticular configuration", ["Reticular", "Reticulated", "Net-like"], "plaque", "config", 7],
+      ["Configuration of skin lesions", "Scattered configuration", ["Scattered", "Discrete lesions"], "grouped", "config", 8],
+      ["Configuration of skin lesions", "Serpiginous configuration", ["Serpiginous", "Snake-like"], "linear", "config", 9],
+      ["Configuration of skin lesions", "Targetoid configuration", ["Targetoid", "Iris lesion", "Bull's eye lesion"], "target", "config", 10],
+      ["Configuration of skin lesions", "Whorled configuration", ["Whorled", "Blaschkoid"], "linear", "config", 11],
+      ["Configuration of skin lesions", "Circinate configuration", ["Circinate"], "annular", "config", 11],
+      ["Configuration of skin lesions", "Confluent configuration", ["Confluent"], "plaque", "config", 12],
 
-      ["Bacterial Infections", "Impetigo contagiosa", ["Ordinary impetigo", "Non-bullous impetigo", "Impetigo"], "grouped", "bacterial", 13],
-      ["Bacterial Infections", "Impetigo contagiosa", ["Ordinary impetigo", "Honey-colored crusts"], "grouped", "bacterial", 14],
-      ["Bacterial Infections", "Impetigo contagiosa", ["Ordinary impetigo", "Perioral impetigo"], "grouped", "bacterial", 15],
-      ["Bacterial Infections", "Impetigo contagiosa", ["Ordinary impetigo", "Facial impetigo"], "grouped", "bacterial", 16],
-      ["Bacterial Infections", "Impetigo contagiosa", ["Ordinary impetigo", "Impetigo contagiosum"], "grouped", "bacterial", 17],
-      ["Bacterial Infections", "Bullous impetigo", ["Staphylococcal bullous impetigo"], "plaque", "bacterial", 18],
-      ["Bacterial Infections", "Bullous impetigo", ["Bullous impetigo of newborn"], "plaque", "bacterial", 19],
-      ["Bacterial Infections", "Crusted impetigo", ["Impetigo crustosa"], "grouped", "bacterial", 20],
-      ["Bacterial Infections", "Ecthyma", ["Ulcerative impetigo"], "target", "bacterial", 21],
-      ["Bacterial Infections", "Follicular impetigo of Bockhart", ["Bockhart impetigo", "Superficial folliculitis"], "grouped", "bacterial", 22],
-      ["Bacterial Infections", "Pseudofolliculitis barbae", ["Pseudosycosis barbae", "Razor bumps"], "grouped", "bacterial", 23],
-      ["Bacterial Infections", "Pseudofolliculitis barbae", ["Pseudosycosis barbae"], "grouped", "bacterial", 24],
-      ["Bacterial Infections", "Folliculitis keloidalis nuchae", ["Acne keloidalis", "Folliculitis keloidalis"], "plaque", "bacterial", 25],
-      ["Bacterial Infections", "Folliculitis keloidalis nuchae", ["Acne keloidalis", "Folliculitis keloidalis"], "plaque", "bacterial", 26],
-      ["Bacterial Infections", "Cellulitis", ["Lower limb cellulitis"], "plaque", "bacterial", 27],
-      ["Bacterial Infections", "Cellulitis", ["Acute cellulitis"], "plaque", "bacterial", 28],
-      ["Bacterial Infections", "Cellulitis", ["Periorbital cellulitis", "Facial cellulitis"], "plaque", "bacterial", 29],
-      ["Bacterial Infections", "Erysipelas", ["Facial erysipelas", "St. Anthony fire"], "plaque", "bacterial", 30],
-      ["Bacterial Infections", "Erysipelas", ["Leg erysipelas"], "plaque", "bacterial", 31],
-      ["Bacterial Infections", "Erysipelas", ["Bullous erysipelas"], "plaque", "bacterial", 31],
-      ["Bacterial Infections", "Erythrasma", ["Corynebacterium minutissimum", "Axillary erythrasma"], "plaque", "bacterial", 32],
+      ["Bacterial Infection", "Impetigo contagiosa", ["Ordinary impetigo", "Non-bullous impetigo", "Impetigo"], "grouped", "bacterial", 13],
+      ["Bacterial Infection", "Impetigo contagiosa", ["Ordinary impetigo", "Honey-colored crusts"], "grouped", "bacterial", 14],
+      ["Bacterial Infection", "Impetigo contagiosa", ["Ordinary impetigo", "Perioral impetigo"], "grouped", "bacterial", 15],
+      ["Bacterial Infection", "Impetigo contagiosa", ["Ordinary impetigo", "Facial impetigo"], "grouped", "bacterial", 16],
+      ["Bacterial Infection", "Impetigo contagiosa", ["Ordinary impetigo", "Impetigo contagiosum"], "grouped", "bacterial", 17],
+      ["Bacterial Infection", "Bullous impetigo", ["Staphylococcal bullous impetigo"], "plaque", "bacterial", 18],
+      ["Bacterial Infection", "Bullous impetigo", ["Bullous impetigo of newborn"], "plaque", "bacterial", 19],
+      ["Bacterial Infection", "Crusted impetigo", ["Impetigo crustosa"], "grouped", "bacterial", 20],
+      ["Bacterial Infection", "Ecthyma", ["Ulcerative impetigo"], "target", "bacterial", 21],
+      ["Bacterial Infection", "Follicular impetigo of Bockhart", ["Bockhart impetigo", "Superficial folliculitis"], "grouped", "bacterial", 22],
+      ["Bacterial Infection", "Pseudofolliculitis barbae", ["Pseudosycosis barbae", "Razor bumps"], "grouped", "bacterial", 23],
+      ["Bacterial Infection", "Pseudofolliculitis barbae", ["Pseudosycosis barbae"], "grouped", "bacterial", 24],
+      ["Bacterial Infection", "Folliculitis keloidalis nuchae", ["Acne keloidalis", "Folliculitis keloidalis"], "plaque", "bacterial", 25],
+      ["Bacterial Infection", "Folliculitis keloidalis nuchae", ["Acne keloidalis", "Folliculitis keloidalis"], "plaque", "bacterial", 26],
+      ["Bacterial Infection", "Cellulitis", ["Lower limb cellulitis"], "plaque", "bacterial", 27],
+      ["Bacterial Infection", "Cellulitis", ["Acute cellulitis"], "plaque", "bacterial", 28],
+      ["Bacterial Infection", "Cellulitis", ["Periorbital cellulitis", "Facial cellulitis"], "plaque", "bacterial", 29],
+      ["Bacterial Infection", "Erysipelas", ["Facial erysipelas", "St. Anthony fire"], "plaque", "bacterial", 30],
+      ["Bacterial Infection", "Erysipelas", ["Leg erysipelas"], "plaque", "bacterial", 31],
+      ["Bacterial Infection", "Erysipelas", ["Bullous erysipelas"], "plaque", "bacterial", 31],
+      ["Bacterial Infection", "Erythrasma", ["Corynebacterium minutissimum", "Axillary erythrasma"], "plaque", "bacterial", 32],
 
-      ["Viral Infections", "Herpes simplex", ["HSV", "Herpes simplex virus"], "grouped", "viral", 34],
-      ["Viral Infections", "Herpes simplex", ["HSV", "Herpetic gingivostomatitis", "Herpes labialis"], "grouped", "viral", 35],
-      ["Viral Infections", "Herpes simplex", ["HSV", "Ocular herpes simplex"], "grouped", "viral", 36],
-      ["Viral Infections", "Herpes simplex", ["HSV", "Recurrent herpes labialis"], "grouped", "viral", 37],
-      ["Viral Infections", "Herpes simplex", ["HSV", "Herpes labialis"], "grouped", "viral", 38],
-      ["Viral Infections", "Chickenpox", ["Varicella", "Chicken pox"], "grouped", "viral", 39],
-      ["Viral Infections", "Herpes zoster", ["Shingles", "HZV"], "linear", "viral", 40],
-      ["Viral Infections", "Herpes zoster", ["Shingles", "HZV", "Thoracic herpes zoster"], "linear", "viral", 41],
-      ["Viral Infections", "Herpes zoster", ["Shingles", "HZV"], "linear", "viral", 42],
-      ["Viral Infections", "Plane warts", ["Verruca plana", "Flat warts"], "grouped", "viral", 43],
-      ["Viral Infections", "Common warts", ["Verruca vulgaris"], "grouped", "viral", 44],
-      ["Viral Infections", "Common warts", ["Verruca vulgaris"], "grouped", "viral", 45],
-      ["Viral Infections", "Palmar warts", ["Verruca palmaris", "Palmer warts"], "grouped", "viral", 46],
-      ["Viral Infections", "Plantar warts", ["Verruca plantaris", "Planter warts"], "grouped", "viral", 47],
-      ["Viral Infections", "Filiform warts", ["Verruca filiformis", "Digitate warts"], "grouped", "viral", 48],
-      ["Viral Infections", "Condyloma acuminata", ["Genital warts", "Venereal warts", "Condyloma"], "grouped", "viral", 49],
-      ["Viral Infections", "Condyloma acuminata", ["Genital warts", "Anogenital warts"], "grouped", "viral", 50],
-      ["Viral Infections", "Condyloma acuminata", ["Genital warts"], "grouped", "viral", 50],
-      ["Viral Infections", "Molluscum contagiosum", ["Molluscum", "Water warts"], "grouped", "viral", 51],
-      ["Viral Infections", "Molluscum contagiosum", ["Umbilicated papules"], "grouped", "viral", 52],
-      ["Viral Infections", "Molluscum contagiosum", ["Molluscum"], "grouped", "viral", 53],
+      ["Viral Infection", "Herpes simplex", ["HSV", "Herpes simplex virus"], "grouped", "viral", 34],
+      ["Viral Infection", "Herpes simplex", ["HSV", "Herpetic gingivostomatitis", "Herpes labialis"], "grouped", "viral", 35],
+      ["Viral Infection", "Herpes simplex", ["HSV", "Ocular herpes simplex"], "grouped", "viral", 36],
+      ["Viral Infection", "Herpes simplex", ["HSV", "Recurrent herpes labialis"], "grouped", "viral", 37],
+      ["Viral Infection", "Herpes simplex", ["HSV", "Herpes labialis"], "grouped", "viral", 38],
+      ["Viral Infection", "Chickenpox", ["Varicella", "Chicken pox"], "grouped", "viral", 39],
+      ["Viral Infection", "Herpes zoster", ["Shingles", "HZV"], "linear", "viral", 40],
+      ["Viral Infection", "Herpes zoster", ["Shingles", "HZV", "Thoracic herpes zoster"], "linear", "viral", 41],
+      ["Viral Infection", "Herpes zoster", ["Shingles", "HZV"], "linear", "viral", 42],
+      ["Viral Infection", "Plane warts", ["Verruca plana", "Flat warts"], "grouped", "viral", 43],
+      ["Viral Infection", "Common warts", ["Verruca vulgaris"], "grouped", "viral", 44],
+      ["Viral Infection", "Common warts", ["Verruca vulgaris"], "grouped", "viral", 45],
+      ["Viral Infection", "Palmar warts", ["Verruca palmaris", "Palmer warts"], "grouped", "viral", 46],
+      ["Viral Infection", "Plantar warts", ["Verruca plantaris", "Planter warts"], "grouped", "viral", 47],
+      ["Viral Infection", "Filiform warts", ["Verruca filiformis", "Digitate warts"], "grouped", "viral", 48],
+      ["Viral Infection", "Condyloma acuminata", ["Genital warts", "Venereal warts", "Condyloma"], "grouped", "viral", 49],
+      ["Viral Infection", "Condyloma acuminata", ["Genital warts", "Anogenital warts"], "grouped", "viral", 50],
+      ["Viral Infection", "Condyloma acuminata", ["Genital warts"], "grouped", "viral", 50],
+      ["Viral Infection", "Molluscum contagiosum", ["Molluscum", "Water warts"], "grouped", "viral", 51],
+      ["Viral Infection", "Molluscum contagiosum", ["Umbilicated papules"], "grouped", "viral", 52],
+      ["Viral Infection", "Molluscum contagiosum", ["Molluscum"], "grouped", "viral", 53],
 
-      ["Fungal Infections", "Tinea capitis", ["Scaly ringworm", "Ringworm of the scalp"], "scalp", "fungal", 55],
-      ["Fungal Infections", "Tinea capitis", ["Scaly ringworm", "Gray patch tinea capitis"], "scalp", "fungal", 56],
-      ["Fungal Infections", "Black-dot tinea capitis", ["Tinea capitis", "Black-dot ringworm"], "scalp", "fungal", 57],
-      ["Fungal Infections", "Black-dot tinea capitis", ["Tinea capitis", "Black dot ringworm"], "scalp", "fungal", 58],
-      ["Fungal Infections", "Kerion", ["Tinea capitis", "Kerion celsi"], "scalp", "fungal", 59],
-      ["Fungal Infections", "Kerion", ["Tinea capitis", "Inflammatory tinea capitis"], "scalp", "fungal", 60],
-      ["Fungal Infections", "Kerion", ["Tinea capitis"], "scalp", "fungal", 61],
-      ["Fungal Infections", "Favus", ["Tinea favosa", "Tinea capitis", "Scutula"], "scalp", "fungal", 62],
-      ["Fungal Infections", "Favus", ["Tinea favosa", "Tinea capitis"], "scalp", "fungal", 63],
-      ["Fungal Infections", "Tinea corporis", ["Tinea circinata", "Ringworm of body"], "annular", "fungal", 64],
-      ["Fungal Infections", "Tinea corporis", ["Tinea circinata", "Tinea faciei"], "annular", "fungal", 65],
-      ["Fungal Infections", "Tinea barbae", ["Ringworm of the beard", "Barber's itch"], "annular", "fungal", 66],
-      ["Fungal Infections", "Tinea cruris", ["Jock itch", "Eczema marginatum"], "annular", "fungal", 67],
-      ["Fungal Infections", "Tinea cruris", ["Jock itch"], "annular", "fungal", 68],
-      ["Fungal Infections", "Tinea cruris", ["Inguinal dermatophytosis"], "annular", "fungal", 69],
-      ["Fungal Infections", "Tinea pedis", ["Athlete's foot", "Ringworm of the foot"], "plaque", "fungal", 70],
-      ["Fungal Infections", "Tinea manuum", ["Tinea manum", "Ringworm of the hand"], "plaque", "fungal", 71],
-      ["Fungal Infections", "Tinea manuum", ["Tinea manum"], "plaque", "fungal", 72],
-      ["Fungal Infections", "Tinea unguium", ["Onychomycosis", "Nail fungus"], "plaque", "fungal", 73],
-      ["Fungal Infections", "Pityriasis versicolor", ["Tinea versicolor"], "depigmented", "fungal", 74],
-      ["Fungal Infections", "Pityriasis versicolor", ["Tinea versicolor", "Hypopigmented pityriasis versicolor"], "depigmented", "fungal", 75],
-      ["Fungal Infections", "Pityriasis versicolor", ["Tinea versicolor"], "depigmented", "fungal", 76],
-      ["Fungal Infections", "Chronic candidal paronychia", ["Candidal paronychia", "Candida paronychia"], "plaque", "fungal", 77],
-      ["Fungal Infections", "Intertriginous candidiasis", ["Candidal intertrigo", "Submammary candidiasis"], "plaque", "fungal", 78],
-      ["Fungal Infections", "Napkin candidiasis", ["Candidal diaper dermatitis", "Diaper candidiasis"], "plaque", "fungal", 79],
-      ["Fungal Infections", "Oral candidiasis", ["Thrush", "Oral thrush", "Moniliasis"], "plaque", "fungal", 80],
+      ["Fungal Infection", "Tinea capitis", ["Scaly ringworm", "Ringworm of the scalp"], "scalp", "fungal", 55],
+      ["Fungal Infection", "Tinea capitis", ["Scaly ringworm", "Gray patch tinea capitis"], "scalp", "fungal", 56],
+      ["Fungal Infection", "Black-dot tinea capitis", ["Tinea capitis", "Black-dot ringworm"], "scalp", "fungal", 57],
+      ["Fungal Infection", "Black-dot tinea capitis", ["Tinea capitis", "Black dot ringworm"], "scalp", "fungal", 58],
+      ["Fungal Infection", "Kerion", ["Tinea capitis", "Kerion celsi"], "scalp", "fungal", 59],
+      ["Fungal Infection", "Kerion", ["Tinea capitis", "Inflammatory tinea capitis"], "scalp", "fungal", 60],
+      ["Fungal Infection", "Kerion", ["Tinea capitis"], "scalp", "fungal", 61],
+      ["Fungal Infection", "Favus", ["Tinea favosa", "Tinea capitis", "Scutula"], "scalp", "fungal", 62],
+      ["Fungal Infection", "Favus", ["Tinea favosa", "Tinea capitis"], "scalp", "fungal", 63],
+      ["Fungal Infection", "Tinea corporis", ["Tinea circinata", "Ringworm of body"], "annular", "fungal", 64],
+      ["Fungal Infection", "Tinea corporis", ["Tinea circinata", "Tinea faciei"], "annular", "fungal", 65],
+      ["Fungal Infection", "Tinea barbae", ["Ringworm of the beard", "Barber's itch"], "annular", "fungal", 66],
+      ["Fungal Infection", "Tinea cruris", ["Jock itch", "Eczema marginatum"], "annular", "fungal", 67],
+      ["Fungal Infection", "Tinea cruris", ["Jock itch"], "annular", "fungal", 68],
+      ["Fungal Infection", "Tinea cruris", ["Inguinal dermatophytosis"], "annular", "fungal", 69],
+      ["Fungal Infection", "Tinea pedis", ["Athlete's foot", "Ringworm of the foot"], "plaque", "fungal", 70],
+      ["Fungal Infection", "Tinea manuum", ["Tinea manum", "Ringworm of the hand"], "plaque", "fungal", 71],
+      ["Fungal Infection", "Tinea manuum", ["Tinea manum"], "plaque", "fungal", 72],
+      ["Fungal Infection", "Tinea unguium", ["Onychomycosis", "Nail fungus"], "plaque", "fungal", 73],
+      ["Fungal Infection", "Pityriasis versicolor", ["Tinea versicolor"], "depigmented", "fungal", 74],
+      ["Fungal Infection", "Pityriasis versicolor", ["Tinea versicolor", "Hypopigmented pityriasis versicolor"], "depigmented", "fungal", 75],
+      ["Fungal Infection", "Pityriasis versicolor", ["Tinea versicolor"], "depigmented", "fungal", 76],
+      ["Fungal Infection", "Chronic candidal paronychia", ["Candidal paronychia", "Candida paronychia"], "plaque", "fungal", 77],
+      ["Fungal Infection", "Intertriginous candidiasis", ["Candidal intertrigo", "Submammary candidiasis"], "plaque", "fungal", 78],
+      ["Fungal Infection", "Napkin candidiasis", ["Candidal diaper dermatitis", "Diaper candidiasis"], "plaque", "fungal", 79],
+      ["Fungal Infection", "Oral candidiasis", ["Thrush", "Oral thrush", "Moniliasis"], "plaque", "fungal", 80],
 
-      ["Parasitic Infestations", "Pediculosis capitis", ["Head lice", "Nits"], "scalp", "parasitic", 82],
-      ["Parasitic Infestations", "Pediculosis capitis", ["Head lice", "Pediculosis"], "scalp", "parasitic", 83],
+      ["Parasitic Infestation", "Pediculosis capitis", ["Head lice", "Nits"], "scalp", "parasitic", 82],
+      ["Parasitic Infestation", "Pediculosis capitis", ["Head lice", "Pediculosis"], "scalp", "parasitic", 83],
 
-      ["Papulosquamous", "Psoriasis vulgaris", ["Plaque psoriasis", "Psoriasis"], "plaque", "papulo", 84],
-      ["Papulosquamous", "Psoriasis vulgaris", ["Plaque psoriasis", "Psoriasis"], "plaque", "papulo", 85],
-      ["Papulosquamous", "Psoriasis vulgaris", ["Psoriasis", "Nail psoriasis"], "plaque", "papulo", 86],
-      ["Papulosquamous", "Lichen planus", ["Wickham striae", "LP"], "plaque", "papulo", 87],
-      ["Papulosquamous", "Lichen planus", ["Ordinary LP", "Classic lichen planus"], "grouped", "papulo", 88],
-      ["Papulosquamous", "Hypertrophic lichen planus", ["Hypertrophic LP", "Verrucous lichen planus"], "plaque", "papulo", 89],
-      ["Papulosquamous", "Linear lichen planus", ["Linear LP", "Koebner phenomenon"], "linear", "papulo", 90],
-      ["Papulosquamous", "Actinic lichen planus", ["Actinic LP", "Lichen planus actinicus"], "annular", "papulo", 91],
-      ["Papulosquamous", "Pityriasis rosea", ["Pityriasis rosea of Gibert", "Christmas tree rash"], "grouped", "papulo", 92],
-      ["Papulosquamous", "Pityriasis rosea", ["Herald patch", "Pityriasis rosea"], "annular", "papulo", 93],
+      ["Papulosquamous disorders", "Psoriasis vulgaris", ["Plaque psoriasis", "Psoriasis"], "plaque", "papulo", 84],
+      ["Papulosquamous disorders", "Psoriasis vulgaris", ["Plaque psoriasis", "Psoriasis"], "plaque", "papulo", 85],
+      ["Papulosquamous disorders", "Psoriasis vulgaris", ["Psoriasis", "Nail psoriasis"], "plaque", "papulo", 86],
+      ["Papulosquamous disorders", "Lichen planus", ["Wickham striae", "LP"], "plaque", "papulo", 87],
+      ["Papulosquamous disorders", "Lichen planus", ["Ordinary LP", "Classic lichen planus"], "grouped", "papulo", 88],
+      ["Papulosquamous disorders", "Hypertrophic lichen planus", ["Hypertrophic LP", "Verrucous lichen planus"], "plaque", "papulo", 89],
+      ["Papulosquamous disorders", "Linear lichen planus", ["Linear LP", "Koebner phenomenon"], "linear", "papulo", 90],
+      ["Papulosquamous disorders", "Actinic lichen planus", ["Actinic LP", "Lichen planus actinicus"], "annular", "papulo", 91],
+      ["Papulosquamous disorders", "Pityriasis rosea", ["Pityriasis rosea of Gibert", "Christmas tree rash"], "grouped", "papulo", 92],
+      ["Papulosquamous disorders", "Pityriasis rosea", ["Herald patch", "Pityriasis rosea"], "annular", "papulo", 93],
 
-      ["Pigmentary Disorders", "Vitiligo", ["Acrofacial vitiligo", "Leukoderma"], "depigmented", "pigment", 95],
-      ["Pigmentary Disorders", "Vitiligo", ["Acral vitiligo"], "depigmented", "pigment", 96],
-      ["Pigmentary Disorders", "Vitiligo", ["Focal vitiligo"], "depigmented", "pigment", 97],
-      ["Pigmentary Disorders", "Vitiligo", ["Generalized vitiligo"], "depigmented", "pigment", 98],
-      ["Pigmentary Disorders", "Vitiligo", ["Mucosal vitiligo", "Lip-tip vitiligo"], "depigmented", "pigment", 99],
-      ["Pigmentary Disorders", "Melasma", ["Chloasma", "Mask of pregnancy"], "plaque", "pigment", 100],
-      ["Pigmentary Disorders", "Melasma", ["Chloasma", "Malar melasma"], "plaque", "pigment", 101],
+      ["Pigmentary skin", "Vitiligo", ["Acrofacial vitiligo", "Leukoderma"], "depigmented", "pigment", 95],
+      ["Pigmentary skin", "Vitiligo", ["Acral vitiligo"], "depigmented", "pigment", 96],
+      ["Pigmentary skin", "Vitiligo", ["Focal vitiligo"], "depigmented", "pigment", 97],
+      ["Pigmentary skin", "Vitiligo", ["Generalized vitiligo"], "depigmented", "pigment", 98],
+      ["Pigmentary skin", "Vitiligo", ["Mucosal vitiligo", "Lip-tip vitiligo"], "depigmented", "pigment", 99],
+      ["Pigmentary skin", "Melasma", ["Chloasma", "Mask of pregnancy"], "plaque", "pigment", 100],
+      ["Pigmentary skin", "Melasma", ["Chloasma", "Malar melasma"], "plaque", "pigment", 101],
 
-      ["Acne & Sebaceous", "Acne vulgaris", ["Acne", "Polymorphic acne"], "grouped", "acne", 102],
-      ["Acne & Sebaceous", "Comedonal acne", ["Closed comedones", "Whiteheads", "Open comedones", "Blackheads"], "grouped", "acne", 103],
-      ["Acne & Sebaceous", "Pustular acne", ["Acne pustules", "Inflammatory acne"], "grouped", "acne", 104],
-      ["Acne & Sebaceous", "Acne vulgaris", ["Facial acne vulgaris"], "grouped", "acne", 105],
-      ["Acne & Sebaceous", "Acne vulgaris", ["Moderate acne vulgaris"], "grouped", "acne", 106],
+      ["Acne", "Acne vulgaris", ["Acne", "Polymorphic acne"], "grouped", "acne", 102],
+      ["Acne", "Comedonal acne", ["Closed comedones", "Whiteheads", "Open comedones", "Blackheads"], "grouped", "acne", 103],
+      ["Acne", "Pustular acne", ["Acne pustules", "Inflammatory acne"], "grouped", "acne", 104],
+      ["Acne", "Acne vulgaris", ["Facial acne vulgaris"], "grouped", "acne", 105],
+      ["Acne", "Acne vulgaris", ["Moderate acne vulgaris"], "grouped", "acne", 106],
 
       ["Hair Disorders", "Alopecia areata", ["Patchy alopecia areata", "Spot baldness"], "scalp", "hair", 108],
       ["Hair Disorders", "Alopecia areata", ["Ophiasis", "Multilocular alopecia areata"], "scalp", "hair", 109],
@@ -1003,7 +1021,8 @@
         lectures: Array.from(new Set(INITIAL_ITEMS.map(x => x.lecture))),
         keyBlob: obfuscatePayload({ version: SCHEMA_VERSION, items: INITIAL_ITEMS }),
         results: [],
-        appeals: []
+        appeals: [],
+        exitRequests: []
       };
     }
 
@@ -1038,7 +1057,7 @@
     const hasFirebaseConfig = Boolean(FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId);
 
     const cloud = {
-      enabled: isHttpProtocol && hasFirebaseConfig,
+      enabled: isHttpProtocol && hasFirebaseConfig && Boolean(FB_APP && FB_AUTH && FB_DB),
       ready: false,
       synced: false,
       db: null,
@@ -1065,6 +1084,7 @@
         cloud.uid = cloud.auth.currentUser?.uid || null;
         cloud.ready = true;
         attachCloudListeners();
+        flushExitRequests().catch(() => {});
       } catch (err) {
         cloud.enabled = false;
         cloud.synced = true;
@@ -1191,6 +1211,26 @@
         safeSetStorage(STORAGE_KEY, JSON.stringify(store));
         render();
       }, () => {});
+
+      onSnapshot(cloudCol("exitRequests"), (snap) => {
+        const list = [];
+        snap.forEach(d => list.push({ id: d.id, ...d.data(), pendingSync: false }));
+        const serverIds = new Set(list.map(r => r.id));
+        const localOnly = (store.exitRequests || []).filter(r => r.pendingSync && !serverIds.has(r.id));
+        store.exitRequests = [...list, ...localOnly];
+        safeSetStorage(STORAGE_KEY, JSON.stringify(store));
+        if (localOnly.length) flushExitRequests().catch(() => {});
+        const qz = ui.quiz;
+        if (qz && qz.exitRequestId) {
+          const mine = store.exitRequests.find(r => r.id === qz.exitRequestId);
+          if (mine && mine.status === "approved") {
+            ui.quiz = null;
+            ui.screen = "welcome";
+            toast("طلب الخروج اتقبل واتسجلت المحاولة في الرانك.");
+          }
+        }
+        render();
+      }, () => {});
     }
 
     async function pushCloudState(syncItems = false) {
@@ -1238,6 +1278,7 @@
       selectedStudentForPhrases: "",
       selectedStudentForWelcome: "",
       pdfProgress: "",
+      withDesc: safeGetStorage("derma_vq_withdesc") === "1",
       quiz: null,
       lastAttempt: null
     };
@@ -1477,6 +1518,94 @@
       };
     }
 
+    /* --- 7.5 DESCRIPTION TOLERANT GRADING (two-field written exam) --- */
+    const DESC_STOPWORDS = new Set([
+      "the", "and", "or", "with", "without", "of", "in", "on", "at", "to", "is", "are", "was", "were",
+      "a", "an", "some", "its", "their", "from", "by", "for", "as", "over", "along", "into", "than",
+      "that", "this", "these", "those", "affecting", "area", "areas", "well", "also", "more", "less",
+      "few", "several", "multiple", "skin", "patient", "there", "it", "be", "been", "has", "have",
+      "had", "shows", "showing", "seen", "noted", "present", "presents", "presenting", "with",
+      "characterized", "characterised", "associated", "which", "when", "where", "while", "not"
+    ]);
+
+    function normaliseDescText(str) {
+      return String(str || "")
+        .toLowerCase()
+        .replace(/[\u064B-\u0652\u0670\u0640\u06D6-\u06ED]/g, "")
+        .replace(/[\u0623\u0625\u0622\u0671]/g, "\u0627")
+        .replace(/\u0649/g, "\u064A")
+        .replace(/\u0629/g, "\u0647")
+        .replace(/\u0624/g, "\u0648")
+        .replace(/\u0626/g, "\u064A")
+        .replace(/[.,\/#!$%\^&\*;:{}=\-_`~()\[\]'’"؟،؛+]/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+
+    function descWords(str) {
+      const t = normaliseDescText(str);
+      return t ? t.split(" ").filter(w => w.length >= 2) : [];
+    }
+
+    function descKeyWords(desc) {
+      const all = descWords(desc);
+      const key = all.filter(w => !DESC_STOPWORDS.has(w) && w.length >= 3);
+      return key.length ? key : all;
+    }
+
+    function descWordMatches(a, b) {
+      if (a === b) return true;
+      const short = Math.min(a.length, b.length);
+      if (short >= 5 && a.slice(0, 5) === b.slice(0, 5)) return true;
+      const allowed = short >= 9 ? 2 : 1;
+      if (Math.abs(a.length - b.length) > allowed) return false;
+      return levenshtein(a, b) <= allowed;
+    }
+
+    function evaluateDescriptionAnswer(rawInput, item) {
+      const key = descKeyWords(item.desc || "");
+      const typed = descWords(rawInput);
+      if (!typed.length) {
+        return { correct: false, score: 0, matched: 0, total: key.length, reason: "مكتبتش وصف." };
+      }
+      if (!key.length) {
+        return { correct: true, score: 1, matched: 0, total: 0, reason: "مفيش وصف مسجل للسؤال ده." };
+      }
+      const used = new Array(typed.length).fill(false);
+      let matched = 0;
+      for (const k of key) {
+        for (let i = 0; i < typed.length; i++) {
+          if (!used[i] && descWordMatches(k, typed[i])) {
+            used[i] = true;
+            matched++;
+            break;
+          }
+        }
+      }
+      const contentWords = typed.filter(w => !DESC_STOPWORDS.has(w) && w.length >= 3).length;
+      if (contentWords < 3) {
+        return {
+          correct: false,
+          score: matched / key.length,
+          matched,
+          total: key.length,
+          reason: "الوصف قصير أوي — اكتب ٣ كلمات على الأقل توصف بيهم اللي شايفه."
+        };
+      }
+      const score = matched / key.length;
+      const pct = Math.round(score * 100);
+      const correct = score >= 0.5 || (score >= 0.4 && matched >= 3);
+      return {
+        correct,
+        score,
+        matched,
+        total: key.length,
+        reason: correct
+          ? `طابقت ${toArabicDigits(matched)} من ${toArabicDigits(key.length)} كلمة أساسية (${toArabicDigits(pct)}٪).`
+          : `طابقت ${toArabicDigits(matched)} من ${toArabicDigits(key.length)} كلمة أساسية بس (${toArabicDigits(pct)}٪).`
+      };
+    }
+
     /* =========================================================================
        8. QUIZ ENGINE
        ========================================================================= */
@@ -1498,6 +1627,18 @@
       if (!pool.length) {
         toast("مفيش صور في المحاضرة دي لسه.");
         return;
+      }
+
+      const me = getCurrentUser();
+      if (me && ui.selectedLecture === "ALL" && store.rankEnabled) {
+        const hasRank = store.results.some(r => normalizeName(r.name) === normalizeName(me.name));
+        const waiting = (store.exitRequests || []).some(
+          r => normalizeName(r.studentName) === normalizeName(me.name) && r.status === "pending"
+        );
+        if (!hasRank && waiting) {
+          toast("طلب خروجك لسه مستني حكم المالك أو الأدمن. لو اترفض تقدر تبدأ من الأول.");
+          return;
+        }
       }
 
       const randomizedQuestions = shuffleArray(pool).map(item => {
@@ -1526,7 +1667,10 @@
       });
 
       ui.quiz = {
+        attemptId: "att_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+        exitRequestId: "",
         mode,
+        withDesc: ui.withDesc,
         lecture: ui.selectedLecture,
         isAllQuestions: ui.selectedLecture === "ALL",
         questions: randomizedQuestions,
@@ -1538,6 +1682,8 @@
         lockedFeedback: null
       };
       ui.screen = "quiz";
+      saveLiveAttempt();
+      try { history.pushState({ dermaQuiz: true }, ""); } catch (e) {}
       render();
     }
 
@@ -1570,6 +1716,7 @@
       });
 
       qz.lockedFeedback = { selectedId: optionId, isCorrect, phrase };
+      saveLiveAttempt();
       render();
 
       if (isCorrect) {
@@ -1577,15 +1724,18 @@
       }
     }
 
-    function submitWrittenChoice(rawText) {
+    function submitWrittenChoice(rawText, rawDesc) {
       const qz = ui.quiz;
       if (!qz || qz.lockedFeedback) return;
       const current = qz.questions[qz.index];
       const user = getCurrentUser();
+      const usesDesc = Boolean(qz.withDesc && current.item.desc);
       const evalRes = evaluateWrittenAnswer(rawText, current.item);
+      const descRes = usesDesc ? evaluateDescriptionAnswer(rawDesc, current.item) : null;
+      const isCorrect = evalRes.correct && (!descRes || descRes.correct);
       let phrase = "";
 
-      if (evalRes.correct) {
+      if (isCorrect) {
         qz.correctCount++;
         playCorrectSound();
       } else {
@@ -1597,15 +1747,29 @@
       qz.answers.push({
         item: current.item,
         userAnswer: String(rawText || "").trim() || "(فاضي)",
-        isCorrect: evalRes.correct,
+        userDesc: descRes ? (String(rawDesc || "").trim() || "(فاضي)") : "",
+        isCorrect,
+        diagCorrect: evalRes.correct,
+        descCorrect: descRes ? descRes.correct : null,
+        descScore: descRes ? Math.round(descRes.score * 100) : null,
+        descReason: descRes ? descRes.reason : "",
         phrase,
         reason: evalRes.reason
       });
 
-      qz.lockedFeedback = { isCorrect: evalRes.correct, reason: evalRes.reason, phrase };
+      saveLiveAttempt();
+
+      qz.lockedFeedback = {
+        isCorrect,
+        reason: evalRes.reason,
+        descReason: descRes ? descRes.reason : "",
+        descCorrect: descRes ? descRes.correct : null,
+        diagCorrect: evalRes.correct,
+        phrase
+      };
       render();
 
-      if (evalRes.correct) {
+      if (isCorrect) {
         setTimeout(() => advanceQuiz(), 650);
       }
     }
@@ -1684,6 +1848,7 @@
         }
       }
 
+      clearLiveAttempt();
       ui.lastAttempt = attemptRecord;
       ui.quiz = null;
       ui.screen = "result";
@@ -2000,6 +2165,11 @@
       const lectures = Array.from(new Set(unlockedItems.map(i => i.lecture)));
       const totalCount = unlockedItems.length;
       const pendingAppealsCount = store.appeals.filter(a => a.status === "pending").length;
+      const pendingExits = pendingExitCount();
+      const myExits = (store.exitRequests || [])
+        .filter(r => normalizeName(r.studentName) === normalizeName(user.name))
+        .sort((a, b) => (b.exitedAt || 0) - (a.exitedAt || 0));
+      const lastExit = myExits.find(r => r.status === "pending") || myExits[0] || null;
       const hasPersonalWelcome = Boolean(user.customWelcome && user.customWelcome.trim());
       const admin = isAdminUser(user);
 
@@ -2008,7 +2178,7 @@
           <div class="topbar-group">
             <span class="badge badge-accent">أهلاً يا ${escapeHtml(user.name)}</span>
             ${store.showLeaderboard || admin ? `<button class="btn btn-sm" id="top-lb-btn" style="border-color:var(--accent);color:var(--accent)">🏆 الرانك</button>` : ""}
-            ${admin ? `<button class="btn btn-sm" id="open-admin-btn">الإعدادات ${pendingAppealsCount ? `(${toArabicDigits(pendingAppealsCount)})` : ""}</button>` : ""}
+            ${admin ? `<button class="btn btn-sm" id="open-admin-btn">الإعدادات ${(pendingAppealsCount + pendingExits) ? `(${toArabicDigits(pendingAppealsCount + pendingExits)})` : ""}</button>` : ""}
           </div>
           <div class="topbar-actions">
             ${timer ? `
@@ -2046,6 +2216,22 @@
           </div>
         ` : ""}
 
+        ${lastExit ? `
+          <div class="card card-tight stack-sm" style="border-color:${lastExit.status === "approved" ? "var(--accent)" : (lastExit.status === "rejected" ? "var(--danger)" : "var(--warn)")}">
+            <div class="row-between">
+              <strong class="small">${lastExit.status === "pending" ? "طلب خروجك مستني حكم" : (lastExit.status === "approved" ? "طلب خروجك اتقبل ✓" : "طلب خروجك اترفض ✕")}</strong>
+              <span class="mono small muted">${formatDateTime(lastExit.exitedAt)}</span>
+            </div>
+            <div class="small muted">
+              ${lastExit.status === "pending"
+                ? `جاوبت ${toArabicDigits(lastExit.answered)} من ${toArabicDigits(lastExit.total)} سؤال. مش هتقدر تبدأ محاولة رانك جديدة لحد ما المالك أو الأدمن يتحكم.`
+                : (lastExit.status === "approved"
+                  ? `اتسجلت في الرانك بـ ${toArabicDigits(lastExit.correct)}/${toArabicDigits(lastExit.total)} — الـ${toArabicDigits(lastExit.unanswered)} سؤال اللي مجاوبتهمش اتحسبوا غلط.`
+                  : "مفيش حاجة اتسجلت. تقدر تبدأ من الأول وتدخل الرانك بمحاولة جديدة.")}
+            </div>
+          </div>
+        ` : ""}
+
         <div class="card stack" style="${!hasPersonalWelcome ? "text-align:center" : ""}">
           <div>
             <h1>${escapeHtml(store.siteTitle)}</h1>
@@ -2077,6 +2263,13 @@
           <div class="grid-2" style="padding-top:4px">
             <button class="btn btn-primary" id="start-mcq">امتحن MCQ</button>
             <button class="btn" id="start-written">امتحن كتابة</button>
+          </div>
+          <div class="row-between" style="padding-top:2px">
+            <span class="small muted">الوصف في السؤال</span>
+            <div style="display:flex;gap:6px">
+              <button class="btn btn-sm ${ui.withDesc ? "" : "btn-primary"}" id="desc-off">من غير الوصف</button>
+              <button class="btn btn-sm ${ui.withDesc ? "btn-primary" : ""}" id="desc-on">بالوصف</button>
+            </div>
           </div>
           <button class="btn" id="start-study" style="border-color:var(--accent);background:var(--accent-dim);color:var(--accent)">
             📖 وضع المذاكرة (عرض الصور بالإجابات)
@@ -2119,6 +2312,16 @@
           render();
         };
       });
+      document.getElementById("desc-off").onclick = () => {
+        ui.withDesc = false;
+        safeSetStorage("derma_vq_withdesc", "0");
+        render();
+      };
+      document.getElementById("desc-on").onclick = () => {
+        ui.withDesc = true;
+        safeSetStorage("derma_vq_withdesc", "1");
+        render();
+      };
       document.getElementById("start-mcq").onclick = () => startQuiz("mcq");
       document.getElementById("start-written").onclick = () => startQuiz("written");
       document.getElementById("start-study").onclick = () => {
@@ -2189,6 +2392,7 @@
               </div>
               <div class="phrase-callout" style="text-align:left;direction:ltr">
                 <div style="font-size:1.12rem;font-weight:800;color:var(--accent)">${escapeHtml(it.answer)}</div>
+                ${it.desc ? `<div class="small" style="margin-top:4px;color:var(--text)">${escapeHtml(it.desc)}</div>` : ""}
                 ${(it.aliases && it.aliases.length > 0) ? `
                   <div class="small muted" style="margin-top:4px">Also known as: ${escapeHtml(it.aliases.join(" · "))}</div>
                 ` : ""}
@@ -2222,6 +2426,7 @@
       const current = qz.questions[idx];
       const pct = Math.round(((idx) / total) * 100);
       const fb = qz.lockedFeedback;
+      const usesDesc = Boolean(qz.withDesc && current.item.desc);
 
       return `
         <div class="topbar">
@@ -2243,6 +2448,7 @@
 
         <div class="card stack">
           <h2 class="ltr" style="font-size:1.2rem;text-align:left">What is this disease?</h2>
+          ${qz.mode === "mcq" && qz.withDesc && current.item.desc ? `<p class="small muted ltr" style="margin:0">${escapeHtml(current.item.desc)}</p>` : ""}
 
           ${qz.mode === "mcq" ? `
             <div class="stack-sm">
@@ -2265,6 +2471,7 @@
                   <div class="small" style="color:var(--danger);margin-bottom:4px">
                     غلط ✕ — الإجابة الصح: <span class="ltr">${escapeHtml(current.item.answer)}</span>
                   </div>
+                  ${current.item.desc && !qz.withDesc ? `<div class="small" style="margin-bottom:4px">الوصف الصح: <span class="ltr">${escapeHtml(current.item.desc)}</span></div>` : ""}
                   ${fb.phrase ? `<div>${escapeHtml(fb.phrase)}</div>` : ""}
                 </div>
                 <button class="btn btn-primary" id="quiz-next-btn">
@@ -2274,14 +2481,33 @@
             ` : ""}
           ` : `
             <div class="stack-sm">
+              ${usesDesc ? `<label class="field-label" for="written-input">التشخيص</label>` : ""}
               <input id="written-input" class="ltr" type="text" placeholder="Type the disease name"
                 autocomplete="off" autocorrect="off" spellcheck="false" ${fb ? "disabled" : ""} />
+              ${usesDesc ? `
+                <label class="field-label" for="written-desc">الوصف</label>
+                <textarea id="written-desc" class="ltr" rows="3" placeholder="Write the description in your own words"
+                  autocomplete="off" autocorrect="off" spellcheck="false" ${fb ? "disabled" : ""}></textarea>
+              ` : ""}
               ${!fb ? `<button class="btn btn-primary" id="written-submit">تأكيد الإجابة</button>` : ""}
               ${fb ? `
                 <div class="${fb.isCorrect ? "phrase-callout" : "phrase-callout-wrong"}">
                   <div style="color:${fb.isCorrect ? "var(--accent)" : "var(--danger)"};margin-bottom:4px">
                     <strong>${fb.isCorrect ? "صح ✓" : `غلط ✕ — الصح: ${escapeHtml(current.item.answer)}`}</strong>
                   </div>
+                  ${fb.descCorrect === null || fb.descCorrect === undefined ? "" : `
+                    <div class="small" style="margin-bottom:4px">
+                      الوصف: ${fb.descCorrect ? "اتقبل ✓" : "غلط ✕"} — ${escapeHtml(fb.descReason)}
+                    </div>
+                    <div class="small" style="margin-bottom:4px">
+                      التشخيص: ${fb.diagCorrect ? "صح ✓" : "غلط ✕"}
+                    </div>
+                  `}
+                  ${current.item.desc ? `
+                    <div class="small" style="margin-bottom:4px">
+                      الوصف الصح: <span class="ltr">${escapeHtml(current.item.desc)}</span>
+                    </div>
+                  ` : ""}
                   ${!fb.isCorrect && fb.phrase ? `<div style="margin-bottom:4px">${escapeHtml(fb.phrase)}</div>` : ""}
                   <div class="small muted">${escapeHtml(fb.reason)}</div>
                 </div>
@@ -2290,7 +2516,7 @@
                     ${idx + 1 < total ? "السؤال اللي بعده ←" : "عرض النتيجة ←"}
                   </button>
                 ` : ""}
-              ` : `<p class="small muted">بيتصحح بتسامح: فرق حرف واحد، أو مسافة/شرطة زيادة، مش بتفرق، والاسم البديل لو مسجل في المفتاح بيتقبل. اسم تاني خالص يبقى غلط.</p>`}
+              ` : `<p class="small muted">بيتصحح بتسامح: فرق حرف واحد، أو مسافة/شرطة زيادة، مش بتفرق، والاسم البديل لو مسجل في المفتاح بيتقبل. اسم تاني خالص يبقى غلط.${usesDesc ? " والوصف بيتحسب على عدد الكلمات الأساسية اللي طابقت — نصهم أو أكتر يعدي." : ""}</p>`}
             </div>
           `}
         </div>
@@ -2298,19 +2524,7 @@
     }
 
     function bindQuizEvents() {
-      document.getElementById("quit-quiz").onclick = async () => {
-        const ok = await showConfirmModal({
-          title: "تطلع من الكويز؟",
-          body: "لو خرجت دلوقتي المحاولة دي هتتلغي ومش هتتحسب.",
-          confirmText: "أيوه، اخرج",
-          danger: true
-        });
-        if (ok) {
-          ui.quiz = null;
-          ui.screen = "welcome";
-          render();
-        }
-      };
+      document.getElementById("quit-quiz").onclick = () => requestQuizExit("exit-button");
 
       const nextBtn = document.getElementById("quiz-next-btn");
       if (nextBtn) {
@@ -2323,16 +2537,19 @@
         });
       } else {
         const inp = document.getElementById("written-input");
+        const descInp = document.getElementById("written-desc");
         if (inp && !ui.quiz.lockedFeedback) inp.focus();
         const sub = document.getElementById("written-submit");
+        const submitNow = () => submitWrittenChoice(inp.value, descInp ? descInp.value : "");
         if (sub) {
-          sub.onclick = () => submitWrittenChoice(inp.value);
+          sub.onclick = submitNow;
         }
         if (inp) {
           inp.addEventListener("keydown", e => {
-            if (e.key === "Enter") submitWrittenChoice(inp.value);
+            if (e.key === "Enter") submitNow();
           });
         }
+
       }
     }
 
@@ -2416,12 +2633,25 @@
                 <img src="${m.item.img}" alt="Mistake lesion" />
               </div>
               <p class="ltr small muted">What is this disease?</p>
+              ${m.userDesc ? `
+                <div class="row-between small">
+                  <span>وصفك: <strong class="ltr" style="color:${m.descCorrect ? "var(--accent)" : "var(--danger)"}">${escapeHtml(m.userDesc)}</strong></span>
+                </div>
+                <div class="small muted">
+                  ${m.descCorrect ? "الوصف اتقبل ✓" : "الوصف كان بعيد ✕"} · ${m.diagCorrect === false ? "التشخيص غلط ✕" : "التشخيص صح ✓"}
+                </div>
+              ` : ""}
               <div class="row-between small">
                 <span>إجابتك: <strong class="ltr" style="color:var(--danger)">${escapeHtml(m.userAnswer)}</strong></span>
               </div>
               <div class="row-between small">
                 <span>الإجابة الصح: <strong class="ltr" style="color:var(--accent)">${escapeHtml(m.item.answer)}</strong></span>
               </div>
+              ${m.item.desc ? `
+                <div class="small">
+                  الوصف الصح: <span class="ltr" style="color:var(--accent)">${escapeHtml(m.item.desc)}</span>
+                </div>
+              ` : ""}
               ${phrase ? `<div class="phrase-callout">${escapeHtml(phrase)}</div>` : ""}
 
               ${att.mode === "written" ? (
@@ -2462,7 +2692,12 @@
             questionId: m.item.id,
             lecture: m.item.lecture,
             typedAnswer: m.userAnswer,
+            typedDescription: m.userDesc || "",
+            descCorrect: m.descCorrect === null || m.descCorrect === undefined ? null : m.descCorrect,
+            descScore: m.descScore === null || m.descScore === undefined ? null : m.descScore,
+            diagCorrect: m.diagCorrect === null || m.diagCorrect === undefined ? null : m.diagCorrect,
             correctAnswer: m.item.answer,
+            correctDescription: m.item.desc || "",
             reason: reason || "بدون تعليق",
             status: "pending",
             decidedBy: "",
@@ -2520,7 +2755,7 @@
                         <span class="mono" style="font-weight:800;min-width:26px">#${toArabicDigits(idx + 1)}</span>
                         <div>
                           <strong>${escapeHtml(r.name)}</strong>
-                          <div class="small muted">${r.mode === "mcq" ? "MCQ" : "كتابة"} · ${toArabicDigits(r.score)}/${toArabicDigits(r.total)}</div>
+                          <div class="small muted">${r.mode === "mcq" ? "MCQ" : "كتابة"} · ${toArabicDigits(r.score)}/${toArabicDigits(r.total)}${r.fromExitRequest ? ` · خرج بعد ${toArabicDigits(r.answered)}` : ""}</div>
                         </div>
                       </div>
                       <div style="text-align:left">
@@ -2597,6 +2832,7 @@
         { id: "key", label: "الصور والمفتاح" },
         { id: "lectures", label: "المحاضرات" },
         { id: "appeals", label: `التظلمات (${toArabicDigits(store.appeals.filter(a => a.status === "pending").length)})` },
+        { id: "exits", label: `طلبات الخروج (${toArabicDigits(pendingExitCount())})` },
         { id: "settings", label: "الإعدادات" }
       ];
 
@@ -2621,6 +2857,7 @@
         ${ui.adminTab === "key" ? renderAdminKeyTab() : ""}
         ${ui.adminTab === "lectures" ? renderAdminLecturesTab() : ""}
         ${ui.adminTab === "appeals" ? renderAdminAppealsTab(user) : ""}
+        ${ui.adminTab === "exits" ? renderAdminExitsTab(user) : ""}
         ${ui.adminTab === "settings" ? renderAdminSettingsTab(user) : ""}
       `;
     }
@@ -2913,6 +3150,11 @@
                 ${item ? `<img src="${item.img}" style="width:100%;max-height:150px;object-fit:contain;background:#000;border-radius:8px" />` : ""}
                 <div class="small">كتب: <strong class="ltr" style="color:var(--warn)">${escapeHtml(ap.typedAnswer)}</strong></div>
                 <div class="small">المفتاح: <strong class="ltr" style="color:var(--accent)">${escapeHtml(ap.correctAnswer)}</strong></div>
+                ${ap.typedDescription ? `
+                  <div class="small">كتب الوصف: <strong class="ltr" style="color:var(--warn)">${escapeHtml(ap.typedDescription)}</strong></div>
+                  <div class="small muted ltr">${escapeHtml(ap.correctDescription || "")}</div>
+                  <div class="small muted">الوصف ${ap.descCorrect ? "كان مقبول" : "كان مرفوض"}${ap.descScore === null || ap.descScore === undefined ? "" : ` (${toArabicDigits(ap.descScore)}٪)`} · التشخيص ${ap.diagCorrect ? "صح" : "غلط"}</div>
+                ` : ""}
                 <div class="small muted">السبب: ${escapeHtml(ap.reason)}</div>
                 <div class="grid-2">
                   <button class="btn btn-primary btn-sm" style="width:100%" data-ap-accept="${ap.id}">احتسبها صح</button>
@@ -2942,6 +3184,63 @@
               ` : ""}
             </div>
           `).join("")}
+        </div>
+      `;
+    }
+
+    function renderAdminExitsTab(currentUser) {
+      const ownerMode = isPrimaryUser(currentUser);
+      const all = [...(store.exitRequests || [])];
+      const pending = all.filter(r => r.status === "pending").sort((a, b) => (b.exitedAt || 0) - (a.exitedAt || 0));
+      const decided = all.filter(r => r.status !== "pending").sort((a, b) => (b.decidedAt || 0) - (a.decidedAt || 0));
+
+      const card = (r) => `
+        <div class="card card-tight stack-sm" style="background:var(--bg)">
+          <div class="row-between">
+            <strong>${escapeHtml(r.studentName)}</strong>
+            <span class="badge ${r.status === "approved" ? "badge-accent" : (r.status === "rejected" ? "badge-danger" : "")}">
+              ${r.status === "approved" ? "اتقبل ✓" : (r.status === "rejected" ? "اترفض ✕" : "مستني حكم")}
+            </span>
+          </div>
+          <div class="small muted">
+            خرج ${formatDateTime(r.exitedAt)} · ${r.mode === "mcq" ? "MCQ" : "كتابة"} · ${r.isAllQuestions ? "كل الصور" : escapeHtml(r.lecture)}
+          </div>
+          <div class="row" style="flex-wrap:wrap;gap:6px">
+            <span class="badge mono">جاوب ${toArabicDigits(r.answered)} من ${toArabicDigits(r.total)}</span>
+            <span class="badge badge-danger mono">غلط ${toArabicDigits(r.wrong)}</span>
+            <span class="badge badge-accent mono">صح ${toArabicDigits(r.correct)}</span>
+            <span class="badge mono">مش متجاوب ${toArabicDigits(r.unanswered)}</span>
+          </div>
+          <div class="small muted">
+            لو اتقبل: ${toArabicDigits(r.correct)}/${toArabicDigits(r.total)} (${toArabicDigits(Math.round((r.correct / Math.max(1, r.total)) * 100))}٪) والـ${toArabicDigits(r.unanswered)} اللي مش متجاوبين يتحسبوا غلط.
+          </div>
+          ${r.decidedBy ? `<div class="small muted">حكم فيها: <strong>${escapeHtml(r.decidedBy)}</strong>${r.decidedAt ? ` · ${formatDateTime(r.decidedAt)}` : ""}</div>` : ""}
+          ${r.alreadyRanked ? `<div class="small muted">الطالب عنده محاولة متسجلة بالفعل، فالرانك متغيرش.</div>` : ""}
+          ${r.status === "pending" ? `
+            <div class="grid-2">
+              <button class="btn btn-primary btn-sm" style="width:100%" data-ex-approve="${r.id}">وافق وسجّله في الرانك</button>
+              <button class="btn btn-danger btn-sm" style="width:100%" data-ex-reject="${r.id}">ارفض</button>
+            </div>
+          ` : (ownerMode ? `
+            <div class="row" style="flex-wrap:wrap">
+              ${r.status !== "approved" ? `<button class="btn btn-sm" style="border-color:var(--accent);color:var(--accent)" data-ex-override-approve="${r.id}">تغيير لـ موافقة (المالك)</button>` : ""}
+              ${r.status !== "rejected" ? `<button class="btn btn-sm btn-danger" data-ex-override-reject="${r.id}">تغيير لـ رفض (المالك)</button>` : ""}
+            </div>
+          ` : "")}
+        </div>`;
+
+      return `
+        <div class="card stack-sm">
+          <h3>طلبات خروج مستنية حكمك (${toArabicDigits(pending.length)})</h3>
+          <p class="small muted">الطالب اللي بيخرج بعد ما يجاوب أكتر من نص الأسئلة بيتبعتلك طلب. لو وافقت، اللي جاوبه بيتحسب واللي مجاوبوش بيتحسب غلط ويتسجل في الرانك.</p>
+          ${pending.length === 0 ? `<p class="small muted">مفيش طلبات جديدة دلوقتي.</p>` : ""}
+          ${pending.map(card).join("")}
+        </div>
+
+        <div class="card stack-sm">
+          <h3>طلبات اتحكم فيها (${toArabicDigits(decided.length)})</h3>
+          ${decided.length === 0 ? `<p class="small muted">مفيش طلبات اتحكم فيها قبل كده.</p>` : ""}
+          ${decided.map(card).join("")}
         </div>
       `;
     }
@@ -3105,6 +3404,294 @@
       saveStore(false, false);
     }
 
+    /* =========================================================================
+       8.5 EXIT REQUESTS (LEFT THE EXAM AFTER ANSWERING MORE THAN HALF)
+       ========================================================================= */
+    const LIVE_ATTEMPT_KEY = "derma_vq_live_attempt";
+
+    function halfMark(total) {
+      return Math.floor(total / 2) + 1;
+    }
+
+    function isPastHalf(qz) {
+      return Boolean(qz && qz.questions && qz.answers.length >= halfMark(qz.questions.length));
+    }
+
+    // A request only makes sense for the exam the rank records: the first full
+    // (all pictures) attempt, with the rank open. Practice runs keep the old
+    // "your attempt is cancelled" behaviour.
+    function exitRequestApplies(qz) {
+      if (!qz || !qz.isAllQuestions || !store.rankEnabled) return false;
+      const me = getCurrentUser();
+      if (!me) return false;
+      return !store.results.some(r => normalizeName(r.name) === normalizeName(me.name));
+    }
+
+    function formatDateTime(ts) {
+      if (!ts) return "";
+      const d = new Date(ts);
+      const p = n => String(n).padStart(2, "0");
+      return `${toArabicDigits(d.getDate())}/${toArabicDigits(d.getMonth() + 1)} · ${toArabicDigits(p(d.getHours()))}:${toArabicDigits(p(d.getMinutes()))}`;
+    }
+
+    function liveSnapshot(qz) {
+      return {
+        attemptId: qz.attemptId,
+        name: (getCurrentUser() || {}).name || "",
+        lecture: qz.lecture,
+        isAllQuestions: qz.isAllQuestions,
+        mode: qz.mode,
+        total: qz.questions.length,
+        answered: qz.answers.length,
+        correct: qz.correctCount,
+        wrong: qz.answers.filter(a => !a.isCorrect).length,
+        startedAt: qz.startedAt
+      };
+    }
+
+    function saveLiveAttempt() {
+      const qz = ui.quiz;
+      if (!qz) return;
+      const snap = liveSnapshot(qz);
+      snap.savedAt = Date.now();
+      safeSetStorage(LIVE_ATTEMPT_KEY, JSON.stringify(snap));
+    }
+
+    function clearLiveAttempt() {
+      safeSetStorage(LIVE_ATTEMPT_KEY, "");
+    }
+
+    function readLiveAttempt() {
+      const raw = safeGetStorage(LIVE_ATTEMPT_KEY);
+      if (!raw) return null;
+      try { return JSON.parse(raw); } catch (e) { return null; }
+    }
+
+    function buildExitRequest(snap, reason) {
+      return {
+        id: "ex_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+        attemptId: snap.attemptId,
+        studentName: snap.name,
+        lecture: snap.lecture,
+        isAllQuestions: Boolean(snap.isAllQuestions),
+        mode: snap.mode,
+        total: snap.total,
+        answered: snap.answered,
+        correct: snap.correct,
+        wrong: snap.wrong,
+        unanswered: Math.max(0, snap.total - snap.answered),
+        startedAt: snap.startedAt,
+        exitedAt: Date.now(),
+        reason: reason || "exit",
+        status: "pending",
+        decidedBy: "",
+        decidedAt: 0,
+        resultId: "",
+        alreadyRanked: false,
+        pendingSync: true
+      };
+    }
+
+    async function pushExitRequest(req) {
+      if (!req || !cloud.ready || !cloud.uid) return false;
+      try {
+        await setDoc(cloudDoc("exitRequests", req.id), { ...req, pendingSync: false });
+        req.pendingSync = false;
+        safeSetStorage(STORAGE_KEY, JSON.stringify(store));
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    async function flushExitRequests() {
+      const unsynced = (store.exitRequests || []).filter(r => r.pendingSync);
+      for (const req of unsynced) {
+        await pushExitRequest(req);
+      }
+    }
+
+    function createExitRequest(qz, reason) {
+      if (!qz || qz.exitRequestId) return null;
+      const req = buildExitRequest(liveSnapshot(qz), reason);
+      qz.exitRequestId = req.id;
+      store.exitRequests = [...(store.exitRequests || []), req];
+      return req;
+    }
+
+    async function fileExitRequest(qz, reason) {
+      const req = createExitRequest(qz, reason);
+      if (!req) return null;
+      saveStore(false);
+      clearLiveAttempt();
+      await pushExitRequest(req);
+      return req;
+    }
+
+    async function withdrawExitRequest(reqId) {
+      const req = (store.exitRequests || []).find(r => r.id === reqId);
+      if (!req || req.status !== "pending") return false;
+      store.exitRequests = store.exitRequests.filter(r => r.id !== reqId);
+      saveStore(false);
+      if (cloud.ready && cloud.uid) {
+        try { await deleteDoc(cloudDoc("exitRequests", reqId)); } catch (e) {}
+      }
+      return true;
+    }
+
+    function recoverInterruptedAttempt() {
+      const snap = readLiveAttempt();
+      if (!snap || !snap.attemptId) return;
+      clearLiveAttempt();
+      if ((store.exitRequests || []).some(r => r.attemptId === snap.attemptId)) return;
+      if (!snap.name || !snap.total || snap.answered < halfMark(snap.total)) return;
+      if (!snap.isAllQuestions || !store.rankEnabled) return;
+      if (store.results.some(r => normalizeName(r.name) === normalizeName(snap.name))) return;
+      const req = buildExitRequest(snap, "closed-page");
+      req.exitedAt = snap.savedAt || Date.now();
+      store.exitRequests = [...(store.exitRequests || []), req];
+      saveStore(false);
+      pushExitRequest(req).catch(() => {});
+    }
+
+    async function applyExitDecision(req, newStatus, decidedByName) {
+      if (!req || req.status === newStatus) return;
+      const key = normalizeName(req.studentName);
+      const rowId = key.replace(/[^a-z0-9\u0600-\u06FF]/g, "_");
+      const existing = store.results.find(r => normalizeName(r.name) === key);
+
+      req.status = newStatus;
+      req.decidedBy = decidedByName;
+      req.decidedAt = Date.now();
+
+      if (newStatus === "approved") {
+        if (existing && existing.fromExitRequest !== req.id) {
+          req.alreadyRanked = true;
+          req.resultId = "";
+        } else {
+          req.alreadyRanked = false;
+          const row = {
+            id: existing ? existing.id : rowId,
+            name: req.studentName,
+            lecture: req.lecture,
+            mode: req.mode,
+            score: req.correct,
+            total: req.total,
+            pct: Math.round((req.correct / Math.max(1, req.total)) * 100),
+            durationSec: Math.max(1, Math.round(((req.exitedAt || Date.now()) - (req.startedAt || Date.now())) / 1000)),
+            ts: req.exitedAt || Date.now(),
+            fromExitRequest: req.id,
+            answered: req.answered,
+            unanswered: req.unanswered
+          };
+          if (existing) Object.assign(existing, row);
+          else store.results.push(row);
+          req.resultId = row.id;
+          if (cloud.ready && cloud.uid) {
+            try { await setDoc(cloudDoc("results", row.id), row); } catch (e) {}
+          }
+        }
+      } else {
+        const idx = store.results.findIndex(r => r.id === req.resultId && r.fromExitRequest === req.id);
+        if (idx >= 0) {
+          store.results.splice(idx, 1);
+          if (cloud.ready && cloud.uid) {
+            try { await deleteDoc(cloudDoc("results", req.resultId)); } catch (e) {}
+          }
+        }
+        req.resultId = "";
+        req.alreadyRanked = false;
+      }
+
+      req.pendingSync = false;
+      if (cloud.ready && cloud.uid) {
+        try {
+          await updateDoc(cloudDoc("exitRequests", req.id), {
+            status: req.status,
+            decidedBy: req.decidedBy,
+            decidedAt: req.decidedAt,
+            resultId: req.resultId,
+            alreadyRanked: req.alreadyRanked,
+            pendingSync: false
+          });
+        } catch (e) {}
+      }
+      saveStore(false);
+    }
+
+    function pendingExitCount() {
+      return (store.exitRequests || []).filter(r => r.status === "pending").length;
+    }
+
+    async function requestQuizExit(reason) {
+      const qz = ui.quiz;
+      if (!qz) return;
+      const past = isPastHalf(qz) && exitRequestApplies(qz);
+      const answered = qz.answers.length;
+      const wrong = qz.answers.filter(a => !a.isCorrect).length;
+      const ok = await showConfirmModal({
+        title: past ? "تطلع وتبعت طلب احتساب؟" : "تطلع من الكويز؟",
+        body: past
+          ? `جاوبت ${toArabicDigits(answered)} من ${toArabicDigits(qz.questions.length)} سؤال (فيهم ${toArabicDigits(wrong)} غلط). لو خرجت دلوقتي هيتبعت طلب للمالك أو الأدمن. لو وافق، اللي جاوبته بيتحسب واللي مجاوبتوش بيتحسب غلط ويتسجل في الرانك.`
+          : "لو خرجت دلوقتي المحاولة دي هتتلغي ومش هتتحسب.",
+        confirmText: "أيوه، اخرج",
+        danger: true
+      });
+      if (!ok) return;
+      if (past) {
+        await fileExitRequest(qz, reason || "exit-button");
+        toast("الطلب اتبعت. مستني حكم المالك أو الأدمن.");
+      } else {
+        clearLiveAttempt();
+      }
+      ui.quiz = null;
+      ui.screen = "welcome";
+      render();
+    }
+
+    function wireExitLifecycle() {
+      window.addEventListener("popstate", () => {
+        if (!ui.quiz) return;
+        try { history.pushState({ dermaQuiz: true }, ""); } catch (e) {}
+        requestQuizExit("back-button");
+      });
+
+      window.addEventListener("pagehide", () => {
+        const qz = ui.quiz;
+        if (!qz) return;
+        saveLiveAttempt();
+        if (!isPastHalf(qz) || !exitRequestApplies(qz)) return;
+        const req = createExitRequest(qz, "left-page");
+        if (!req) return;
+        saveStore(false);
+        clearLiveAttempt();
+        pushExitRequest(req).catch(() => {});
+      });
+
+      const resumeCheck = () => {
+        const qz = ui.quiz;
+        if (!qz || !qz.exitRequestId) return;
+        const req = (store.exitRequests || []).find(r => r.id === qz.exitRequestId);
+        if (req && req.status === "pending") {
+          withdrawExitRequest(req.id).then(() => {
+            qz.exitRequestId = "";
+            saveLiveAttempt();
+            toast("رجعت للمحاولة، طلب الخروج اتلغى.");
+            render();
+          });
+        } else if (req) {
+          ui.quiz = null;
+          ui.screen = "welcome";
+          render();
+          toast("طلب الخروج اتحكم فيه واتسجلت المحاولة في الرانك.");
+        }
+      };
+      window.addEventListener("pageshow", (e) => { if (e.persisted) resumeCheck(); });
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") resumeCheck();
+      });
+    }
+
     function bindAdminEvents(user) {
       const ownerMode = isPrimaryUser(user);
 
@@ -3118,6 +3705,8 @@
           render();
         };
       });
+      const activeTab = document.querySelector(".tab-pill.active");
+      if (activeTab) activeTab.scrollIntoView({ block: "nearest", inline: "center" });
 
       const notifySave = () => toast("تم الحفظ");
 
@@ -3675,6 +4264,51 @@
         });
       }
 
+      // Tab: Exit requests
+      if (ui.adminTab === "exits") {
+        document.querySelectorAll("[data-ex-approve]").forEach(btn => {
+          btn.onclick = async () => {
+            const req = store.exitRequests.find(r => r.id === btn.getAttribute("data-ex-approve"));
+            if (!req) return;
+            await applyExitDecision(req, "approved", user.name);
+            toast("اتقبل الطلب واتسجلت المحاولة في الرانك.");
+            render();
+          };
+        });
+
+        document.querySelectorAll("[data-ex-reject]").forEach(btn => {
+          btn.onclick = async () => {
+            const req = store.exitRequests.find(r => r.id === btn.getAttribute("data-ex-reject"));
+            if (!req) return;
+            await applyExitDecision(req, "rejected", user.name);
+            toast("اترفض الطلب، ومفيش حاجة اتسجلت.");
+            render();
+          };
+        });
+
+        document.querySelectorAll("[data-ex-override-approve]").forEach(btn => {
+          btn.onclick = async () => {
+            if (!ownerMode) return;
+            const req = store.exitRequests.find(r => r.id === btn.getAttribute("data-ex-override-approve"));
+            if (!req) return;
+            await applyExitDecision(req, "approved", `${user.name} (تعديل المالك)`);
+            toast("تم تعديل الحكم لموافقة واتسجلت المحاولة.");
+            render();
+          };
+        });
+
+        document.querySelectorAll("[data-ex-override-reject]").forEach(btn => {
+          btn.onclick = async () => {
+            if (!ownerMode) return;
+            const req = store.exitRequests.find(r => r.id === btn.getAttribute("data-ex-override-reject"));
+            if (!req) return;
+            await applyExitDecision(req, "rejected", `${user.name} (تعديل المالك)`);
+            toast("تم تعديل الحكم لرفض واتشالت المحاولة من الرانك.");
+            render();
+          };
+        });
+      }
+
       // Tab 7: Settings
       if (ui.adminTab === "settings") {
         const toggleRankBtn = document.getElementById("toggle-rank-enabled");
@@ -3817,7 +4451,9 @@
     /* =========================================================================
        12. BOOTSTRAP
        ========================================================================= */
+    wireExitLifecycle();
     render();
+    recoverInterruptedAttempt();
     initCloud();
   </script>
 </body>
