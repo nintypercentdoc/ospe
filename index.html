@@ -602,6 +602,110 @@
       background: var(--accent-dim);
     }
 
+    /* Podium (منصة تكريم) — additive, uses existing theme variables only */
+    .podium {
+      display: grid;
+      grid-template-columns: 1fr 1.12fr 1fr;
+      align-items: end;
+      gap: 6px;
+    }
+    .podium-step {
+      grid-row: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      gap: 6px;
+      min-width: 0;
+    }
+    .podium-step-1 { grid-column: 2; }
+    .podium-step-2 { grid-column: 1; }
+    .podium-step-3 { grid-column: 3; }
+    .podium-names {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .podium-name {
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      border-radius: var(--radius-sm);
+      padding: 6px 5px;
+      text-align: center;
+      line-height: 1.3;
+      min-width: 0;
+    }
+    .podium-name strong {
+      display: block;
+      font-size: 0.8rem;
+      font-weight: 800;
+      overflow-wrap: anywhere;
+    }
+    .podium-score {
+      display: block;
+      font-size: 0.66rem;
+      color: var(--text-muted);
+    }
+    .podium-step-1 .podium-name {
+      border-color: var(--accent);
+      background: var(--accent-dim);
+    }
+    .podium-block {
+      border: 1px solid var(--border-strong);
+      border-bottom: none;
+      border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+      background: var(--surface-2);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      padding: 8px 4px;
+      text-align: center;
+    }
+    .podium-step-1 .podium-block {
+      height: 96px;
+      border-color: var(--accent);
+      background: var(--accent-dim);
+    }
+    .podium-step-2 .podium-block { height: 76px; }
+    .podium-step-3 .podium-block { height: 58px; }
+    .podium-medal {
+      font-family: var(--font-mono);
+      font-size: 1.35rem;
+      font-weight: 900;
+      line-height: 1.05;
+    }
+    .podium-pct {
+      font-size: 0.92rem;
+      font-weight: 800;
+    }
+    .podium-rank {
+      font-size: 0.66rem;
+      font-weight: 700;
+      color: var(--text-muted);
+    }
+    .honorary-entry {
+      border: 1px solid var(--accent);
+      background: var(--accent-dim);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .honorary-title {
+      font-size: 0.95rem;
+      font-weight: 800;
+    }
+    .honorary-reason {
+      font-size: 0.82rem;
+      color: var(--text-muted);
+    }
+    .honorary-score {
+      font-size: 0.72rem;
+      color: var(--text-muted);
+    }
+
     .hidden {
       display: none !important;
     }
@@ -1022,7 +1126,8 @@
         keyBlob: obfuscatePayload({ version: SCHEMA_VERSION, items: INITIAL_ITEMS }),
         results: [],
         appeals: [],
-        exitRequests: []
+        exitRequests: [],
+        honorary: [{ name: "لارا", reason: "حلت كتابة" }]
       };
     }
 
@@ -1167,6 +1272,7 @@
           store.welcomeText = data.welcomeText ?? store.welcomeText;
           store.showLeaderboard = data.showLeaderboard !== undefined ? data.showLeaderboard : store.showLeaderboard;
           store.rankEnabled = data.rankEnabled !== undefined ? data.rankEnabled : store.rankEnabled;
+          store.honorary = Array.isArray(data.honorary) ? data.honorary : store.honorary;
           store.exams = data.exams ?? store.exams;
           store.lectures = data.lectures ?? store.lectures;
           store.phrases = data.phrases ?? store.phrases;
@@ -1244,6 +1350,7 @@
         welcomeText: store.welcomeText,
         showLeaderboard: store.showLeaderboard,
         rankEnabled: store.rankEnabled,
+        honorary: Array.isArray(store.honorary) ? store.honorary : [],
         exams: store.exams,
         lectures: store.lectures,
         phrases: store.phrases,
@@ -2717,6 +2824,93 @@
       });
     }
 
+    /* --- 10.6b PODIUM (منصة تكريم) --- */
+    function buildPodiumTiers() {
+      const rows = [...store.results]
+        .filter(r => r && r.name && Number.isFinite(Number(r.pct)))
+        .sort((a, b) => {
+          const pctDiff = Number(b.pct) - Number(a.pct);
+          if (pctDiff !== 0) return pctDiff;
+          return Number(a.durationSec || 0) - Number(b.durationSec || 0);
+        });
+
+      const tiers = [];
+      rows.forEach(r => {
+        const pct = Number(r.pct);
+        const last = tiers[tiers.length - 1];
+        if (last && last.pct === pct) last.rows.push(r);
+        else tiers.push({ pct, rows: [r] });
+      });
+      return tiers.slice(0, 3);
+    }
+
+    function renderPodiumCard() {
+      const tiers = buildPodiumTiers();
+      if (tiers.length === 0) return "";
+
+      const rankLabels = ["الأول", "التاني", "التالت"];
+      const rankNumerals = ["١", "٢", "٣"];
+
+      const steps = tiers.map((tier, idx) => {
+        const place = idx + 1;
+        const names = tier.rows.map(r => `
+          <div class="podium-name">
+            <strong>${escapeHtml(r.name)}</strong>
+            <span class="podium-score mono">${toArabicDigits(r.score)}/${toArabicDigits(r.total)}</span>
+          </div>`).join("");
+        return `
+          <div class="podium-step podium-step-${place}">
+            <div class="podium-names">${names}</div>
+            <div class="podium-block">
+              <div class="podium-medal">${rankNumerals[idx]}</div>
+              <div class="podium-pct mono">${toArabicDigits(tier.pct)}%</div>
+              <div class="podium-rank">${rankLabels[idx]}</div>
+            </div>
+          </div>`;
+      }).join("");
+
+      return `
+        <div class="card stack-sm">
+          <div class="row-between">
+            <h3>منصة تكريم</h3>
+            <span class="small muted">أعلى النسب في الرانك</span>
+          </div>
+          <p class="small muted">كل درجة بتجمع أصحاب نفس النسبة المئوية.</p>
+          <div class="podium">${steps}</div>
+        </div>`;
+    }
+
+    function renderHonoraryCard() {
+      const honorary = Array.isArray(store.honorary)
+        ? store.honorary.filter(h => h && h.name && String(h.name).trim())
+        : [];
+      if (honorary.length === 0) return "";
+
+      const entries = honorary.map(h => {
+        const match = store.results.find(r => normalizeName(r.name) === normalizeName(h.name));
+        const scoreLine = match
+          ? `<div class="honorary-score mono">${toArabicDigits(match.score)}/${toArabicDigits(match.total)} · ${toArabicDigits(match.pct)}%</div>`
+          : "";
+        return `
+          <div class="honorary-entry">
+            <div class="row-between">
+              <span class="honorary-title">${escapeHtml(h.name)}</span>
+              ${h.reason ? `<span class="honorary-reason">${escapeHtml(h.reason)}</span>` : ""}
+            </div>
+            ${scoreLine}
+          </div>`;
+      }).join("");
+
+      return `
+        <div class="card stack-sm">
+          <div class="row-between">
+            <h3>مرتبة شرفية</h3>
+            <span class="small muted">خارج الترتيب</span>
+          </div>
+          ${entries}
+        </div>`;
+    }
+
     /* --- 10.7 LEADERBOARD (RANK) --- */
     function renderLeaderboardScreen(user) {
       const sorted = [...store.results].sort((a, b) => {
@@ -2740,6 +2934,8 @@
             sorted.length === 0 ? `
               <div class="card"><p class="muted">الرانك فاضي لسه. أول واحد يسلّم امتحان (كل الصور) هيظهر هنا.</p></div>
             ` : `
+              ${renderPodiumCard()}
+              ${renderHonoraryCard()}
               <div class="card stack-sm">
                 <div class="row-between">
                   <p class="small muted">الترتيب بالنسب المئوية لأول محاولة في (كل الصور).</p>
@@ -3278,6 +3474,19 @@
               </div>
             `).join("")}
             <button class="btn btn-sm" id="add-exam-btn">+ إضافة امتحان</button>
+          </div>
+
+          <div class="stack-sm" style="padding-top:10px;border-top:1px solid var(--border)">
+            <strong>مرتبة شرفية في منصة التكريم</strong>
+            <div class="small muted">الاسم والسبب. بتظهر في كارت لوحدها تحت المنصة، ومش بتتحسب في الترتيب.</div>
+            ${(Array.isArray(store.honorary) ? store.honorary : []).map((h, i) => `
+              <div class="row">
+                <input type="text" data-hon-name="${i}" value="${escapeHtml(h.name || "")}" placeholder="الاسم" />
+                <input type="text" data-hon-reason="${i}" value="${escapeHtml(h.reason || "")}" placeholder="السبب" />
+                <button class="btn btn-sm btn-danger" data-hon-del="${i}">✕</button>
+              </div>
+            `).join("")}
+            <button class="btn btn-sm" id="add-hon-btn">+ إضافة مرتبة شرفية</button>
           </div>
 
           <div class="grid-2" style="padding-top:10px;border-top:1px solid var(--border)">
@@ -4386,6 +4595,42 @@
         });
         document.getElementById("add-exam-btn").onclick = () => {
           store.exams.push({ id: "ex_" + Date.now(), name: "New Exam", date: "2027-01-10T09:00" });
+          saveStore(true, false);
+          notifySave();
+          render();
+        };
+
+        document.querySelectorAll("[data-hon-name]").forEach(inp => {
+          inp.onchange = () => {
+            const i = Number(inp.getAttribute("data-hon-name"));
+            if (!store.honorary || !store.honorary[i]) return;
+            store.honorary[i].name = inp.value.trim();
+            saveStore(true, false);
+            notifySave();
+          };
+        });
+        document.querySelectorAll("[data-hon-reason]").forEach(inp => {
+          inp.onchange = () => {
+            const i = Number(inp.getAttribute("data-hon-reason"));
+            if (!store.honorary || !store.honorary[i]) return;
+            store.honorary[i].reason = inp.value.trim();
+            saveStore(true, false);
+            notifySave();
+          };
+        });
+        document.querySelectorAll("[data-hon-del]").forEach(btn => {
+          btn.onclick = () => {
+            const i = Number(btn.getAttribute("data-hon-del"));
+            if (!store.honorary) return;
+            store.honorary.splice(i, 1);
+            saveStore(true, false);
+            notifySave();
+            render();
+          };
+        });
+        document.getElementById("add-hon-btn").onclick = () => {
+          if (!Array.isArray(store.honorary)) store.honorary = [];
+          store.honorary.push({ name: "", reason: "" });
           saveStore(true, false);
           notifySave();
           render();
