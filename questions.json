@@ -79,6 +79,48 @@
    },
    "duplicate_groups": "one entry per repeated stem, with every id and page",
    "stray_fragments": "option-like lines at the top of a page that belong to no question"
+  },
+  "doctor_confirmations": {
+   "date": "2026-12-15",
+   "source_ar": "رد د. محمد علي على أسئلة البنك، اتنشر في جروب الدفعة MU 39 (رسالة تيليجرام، ١٥ ديسمبر ٢٠٢٦).",
+   "what_changed": "answer key + answer_file_mark (العلامة الأصلية في الملف) + confirm_note/confirm_image على كل نسخة من الأسئلة التلاتة.",
+   "groups": [
+    {
+     "question": "The most important part of X-ray machine for X-ray production?",
+     "answer": "Table (A)",
+     "ids": [
+      "intro-011",
+      "intro-028",
+      "intro-034",
+      "intro-051",
+      "intro-055",
+      "intro-074",
+      "intro-157"
+     ],
+     "note": "الدكتور أكد إن البنك بيفضل Table حتى لو مش الأدق علميًا."
+    },
+    {
+     "question": "Which of the following is not typically used in interventional radiology?",
+     "answer": "Echocardiography (D)",
+     "ids": [
+      "intro-026",
+      "intro-045",
+      "intro-139"
+     ]
+    },
+    {
+     "question": "Superficial ultrasound examination indicated in the following except",
+     "answer": "GB stones detection (C)",
+     "ids": [
+      "intro-003",
+      "intro-004",
+      "intro-061",
+      "intro-084",
+      "intro-170"
+     ],
+     "note": "الخيارات زي ما هي في البنك، بـ Thyroid مكررة في نسختين."
+    }
+   ]
   }
  },
  "stats": {
@@ -266,7 +308,11 @@
      "duplicate_of": null,
      "duplicate_kind": null,
      "notes": [],
-     "flags": []
+     "flags": [],
+     "answer_file_mark": "C",
+     "answer_source": "doctor_confirmation_2026_12_15",
+     "confirm_note": "د. محمد علي أكد إن الإجابة الصح هي GB stones detection.",
+     "confirm_image": "doctor/03-superficial-us-gb.png"
     },
     {
      "id": "intro-004",
@@ -317,7 +363,11 @@
      "flags": [
       "duplicate",
       "arabic_note"
-     ]
+     ],
+     "answer_file_mark": "C",
+     "answer_source": "doctor_confirmation_2026_12_15",
+     "confirm_note": "د. محمد علي أكد إن الإجابة الصح هي GB stones detection.",
+     "confirm_image": "doctor/03-superficial-us-gb.png"
     },
     {
      "id": "intro-005",
@@ -590,7 +640,7 @@
       "C": "C",
       "D": "D"
      },
-     "answer": "C",
+     "answer": "A",
      "answer_printed_label": "C",
      "answer_text": null,
      "option_count": 4,
@@ -604,7 +654,11 @@
      "duplicate_of": null,
      "duplicate_kind": null,
      "notes": [],
-     "flags": []
+     "flags": [],
+     "answer_file_mark": "C",
+     "answer_source": "doctor_confirmation_2026_12_15",
+     "confirm_note": "د. محمد علي أكد إن الإجابة في البنك هي Table — زي ما هي مكتوبة، حتى لو مش الأدق علميًا.",
+     "confirm_image": "doctor/01-xray-table.png"
     },
     {
      "id": "intro-012",
@@ -1223,7 +1277,7 @@
       "C": "C",
       "D": "D"
      },
-     "answer": "C",
+     "answer": "D",
      "answer_printed_label": "C",
      "answer_text": null,
      "option_count": 4,
@@ -1237,7 +1291,11 @@
      "duplicate_of": null,
      "duplicate_kind": null,
      "notes": [],
-     "flags": []
+     "flags": [],
+     "answer_file_mark": "C",
+     "answer_source": "doctor_confirmation_2026_12_15",
+     "confirm_note": "د. محمد علي أكد إن الإجابة الصح هي Echocardiography.",
+     "confirm_image": "doctor/02-interventional-echo.png"
     },
     {
      "id": "intro-027",
@@ -1305,7 +1363,7 @@
       "C": "C",
       "D": "D"
      },
-     "answer": "C",
+     "answer": "A",
      "answer_printed_label": "C",
      "answer_text": null,
      "option_count": 4,
@@ -1329,7 +1387,11 @@
      "flags": [
       "duplicate",
       "arabic_note"
-     ]
+     ],
+     "answer_file_mark": "C",
+     "answer_source": "doctor_confirmation_2026_12_15",
+     "confirm_note": "د. محمد علي أكد إن الإجابة في البنك هي Table — زي ما هي مكتوبة، حتى لو مش الأدق علميًا.",
+     "confirm_image": "doctor/01-xray-table.png"
     },
     {
      "id": "intro-029",
@@ -1569,7 +1631,7 @@
       "C": "C",
       "D": "D"
      },
-     "answer": "C",
+     "answer": "A",
      "answer_printed_label": "C",
      "answer_text": null,
      "option_count": 4,
@@ -1585,7 +1647,11 @@
      "notes": [],
      "flags": [
       "options_unmarked_in_pdf"
-     ]
+     ],
+     "answer_file_mark": "C",
+     "answer_source": "doctor_confirmation_2026_12_15",
+     "confirm_note": "د. محمد علي أكد إن الإجابة في البنك هي Table — زي ما هي مكتوبة، حتى لو مش الأدق علميًا.",
+     "confirm_image": "doctor/01-xray-table.png"
     },
     {
      "id": "intro-035",
@@ -2049,7 +2115,11 @@
      "notes": [],
      "flags": [
       "duplicate"
-     ]
+     ],
+     "answer_file_mark": "D",
+     "answer_source": "doctor_confirmation_2026_12_15",
+     "confirm_note": "د. محمد علي أكد إن الإجابة الصح هي Echocardiography.",
+     "confirm_image": "doctor/02-interventional-echo.png"
     },
     {
      "id": "intro-046",
@@ -2302,7 +2372,7 @@
       "C": "C",
       "D": "D"
      },
-     "answer": "C",
+     "answer": "A",
      "answer_printed_label": "C",
      "answer_text": null,
      "option_count": 4,
@@ -2316,7 +2386,11 @@
      "duplicate_of": null,
      "duplicate_kind": null,
      "notes": [],
-     "flags": []
+     "flags": [],
+     "answer_file_mark": "C",
+     "answer_source": "doctor_confirmation_2026_12_15",
+     "confirm_note": "د. محمد علي أكد إن الإجابة في البنك هي Table — زي ما هي مكتوبة، حتى لو مش الأدق علميًا.",
+     "confirm_image": "doctor/01-xray-table.png"
     },
     {
      "id": "intro-052",
@@ -2476,7 +2550,7 @@
       "C": "3",
       "D": "4"
      },
-     "answer": "C",
+     "answer": "A",
      "answer_printed_label": "3",
      "answer_text": null,
      "option_count": 4,
@@ -2492,7 +2566,11 @@
      "notes": [],
      "flags": [
       "duplicate"
-     ]
+     ],
+     "answer_file_mark": "C",
+     "answer_source": "doctor_confirmation_2026_12_15",
+     "confirm_note": "د. محمد علي أكد إن الإجابة في البنك هي Table — زي ما هي مكتوبة، حتى لو مش الأدق علميًا.",
+     "confirm_image": "doctor/01-xray-table.png"
     },
     {
      "id": "intro-056",
@@ -2748,7 +2826,11 @@
      "duplicate_of": null,
      "duplicate_kind": null,
      "notes": [],
-     "flags": []
+     "flags": [],
+     "answer_file_mark": "C",
+     "answer_source": "doctor_confirmation_2026_12_15",
+     "confirm_note": "د. محمد علي أكد إن الإجابة الصح هي GB stones detection.",
+     "confirm_image": "doctor/03-superficial-us-gb.png"
     },
     {
      "id": "intro-062",
@@ -3273,7 +3355,7 @@
       "C": "C",
       "D": "D"
      },
-     "answer": "C",
+     "answer": "A",
      "answer_printed_label": "C",
      "answer_text": null,
      "option_count": 4,
@@ -3297,7 +3379,11 @@
      "flags": [
       "duplicate",
       "arabic_note"
-     ]
+     ],
+     "answer_file_mark": "C",
+     "answer_source": "doctor_confirmation_2026_12_15",
+     "confirm_note": "د. محمد علي أكد إن الإجابة في البنك هي Table — زي ما هي مكتوبة، حتى لو مش الأدق علميًا.",
+     "confirm_image": "doctor/01-xray-table.png"
     },
     {
      "id": "intro-075",
@@ -3723,7 +3809,11 @@
      "notes": [],
      "flags": [
       "duplicate"
-     ]
+     ],
+     "answer_file_mark": "C",
+     "answer_source": "doctor_confirmation_2026_12_15",
+     "confirm_note": "د. محمد علي أكد إن الإجابة الصح هي GB stones detection.",
+     "confirm_image": "doctor/03-superficial-us-gb.png"
     },
     {
      "id": "intro-085",
@@ -6028,7 +6118,11 @@
      "notes": [],
      "flags": [
       "duplicate"
-     ]
+     ],
+     "answer_file_mark": "D",
+     "answer_source": "doctor_confirmation_2026_12_15",
+     "confirm_note": "د. محمد علي أكد إن الإجابة الصح هي Echocardiography.",
+     "confirm_image": "doctor/02-interventional-echo.png"
     },
     {
      "id": "intro-140",
@@ -6770,7 +6864,11 @@
      "notes": [],
      "flags": [
       "duplicate"
-     ]
+     ],
+     "answer_file_mark": "A",
+     "answer_source": "doctor_confirmation_2026_12_15",
+     "confirm_note": "د. محمد علي أكد إن الإجابة في البنك هي Table — زي ما هي مكتوبة، حتى لو مش الأدق علميًا.",
+     "confirm_image": "doctor/01-xray-table.png"
     },
     {
      "id": "intro-158",
@@ -7317,7 +7415,11 @@
      "notes": [],
      "flags": [
       "duplicate"
-     ]
+     ],
+     "answer_file_mark": "C",
+     "answer_source": "doctor_confirmation_2026_12_15",
+     "confirm_note": "د. محمد علي أكد إن الإجابة الصح هي GB stones detection.",
+     "confirm_image": "doctor/03-superficial-us-gb.png"
     },
     {
      "id": "intro-171",
