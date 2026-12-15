@@ -720,6 +720,9 @@
       border-radius: 8px;
       background: #000;
     }
+    .conflict-block.doctor-confirm {
+      border-color: var(--accent);
+    }
     .q-cat {
       font-size: 0.72rem;
       max-width: 62%;
@@ -1049,6 +1052,8 @@
       const aliasesRaw = firstFilled(srcItem, ["aliases", "alternatives", "altAnswers", "alsoKnownAs"]);
       const aliases = Array.isArray(aliasesRaw) ? aliasesRaw.map(a => String(a ?? "").trim()).filter(Boolean) : [];
       const img = String(firstFilled(srcItem, ["img", "image", "photo", "imageUrl", "image_url", "picture"])).trim();
+      const confirmNote = String(firstFilled(srcItem, ["confirm_note", "confirmNote", "doctor_note"])).trim();
+      const confirmImage = String(firstFilled(srcItem, ["confirm_image", "confirmImage", "doctor_image"])).trim();
       const desc = String(firstFilled(srcItem, ["desc", "description"])).trim();
       const lecture = String(firstFilled(srcItem, ["lecture", "topic", "category", "chapter"])).trim() || "General";
       const modeRaw = String(firstFilled(srcItem, ["mode", "type", "questionType"])).toLowerCase();
@@ -1062,6 +1067,8 @@
         aliases,
         pdfPage: Number(srcItem.pdfPage) || null,
         img,
+        ...(confirmNote ? { confirmNote } : {}),
+        ...(confirmImage ? { confirmImage } : {}),
         ...(stem ? { stem } : {}),
         ...(desc ? { desc } : {}),
         ...(options.length >= 2 ? { options } : {}),
@@ -1156,7 +1163,9 @@
             hasAnswer: Boolean(answer),
             noOptions: Boolean(q.no_options_printed) || pairs.length === 0,
             notes: (Array.isArray(q.notes) ? q.notes : []).map(n => String(n.text_ar || n.text_en || "")).filter(Boolean),
-            aliases: []
+            aliases: [],
+            confirmNote: String(q.confirm_note || "").trim(),
+            confirmImage: String(q.confirm_image || "").trim()
           });
         });
       });
@@ -1248,6 +1257,21 @@
         <div class="conflict-block">
           <div class="small" style="color:var(--warn);font-weight:700" dir="auto">${escapeHtml(c.note || "الملف فيه نسختين للسؤال ده بإجابتين مختلفتين.")}</div>
           ${c.image ? `<img src="${escapeHtml(c.image)}" alt="نسختين السؤال من الملف" loading="lazy" />` : ""}
+        </div>`;
+    }
+
+    /* Questions where the lecturer settled the key after the file was printed:
+       the note and a picture of his reply ride on the bank item itself
+       (confirm_note / confirm_image), so they survive a restore from file. */
+    function doctorConfirmBlock(it) {
+      if (!it) return "";
+      const note = String(it.confirmNote || "").trim();
+      const image = String(it.confirmImage || "").trim();
+      if (!note && !image) return "";
+      return `
+        <div class="conflict-block doctor-confirm">
+          <div class="small" style="color:var(--accent);font-weight:700" dir="auto">${escapeHtml(note || "الدكتور أكد الإجابة دي.")}</div>
+          ${image ? `<img src="${escapeHtml(image)}" alt="تأكيد الدكتور" loading="lazy" />` : ""}
         </div>`;
     }
 
@@ -3048,6 +3072,7 @@
           ` : `<div class="small muted">السؤال مكتوب في الملف من غير اختيارات، وده نصه زي ما هو.</div>`}
           ${(it.answer && (!it.options || !it.options.length)) ? `<div class="card card-tight" style="background:var(--accent-dim);border-color:var(--accent)"><div class="small" style="color:var(--accent);font-weight:700" dir="auto">الإجابة في الملف: ${escapeHtml(it.answer)}</div></div>` : ""}
           ${conflictBlock(it)}
+          ${doctorConfirmBlock(it)}
           ${itemHasAnswer(it) ? "" : `
             <div class="card card-tight" style="background:var(--surface-2);border-color:var(--warn)">
               <div class="small" style="color:var(--warn)">الملف المحلول مش فيه إجابة محددة للسؤال ده — بيتقرا بس ومش بيتحسب في أي نتيجة.</div>
@@ -3188,6 +3213,7 @@
               ` : `<p class="small muted">بتكتب الإجابة بنفسك من غير ما تشوف الاختيارات. التصحيح بيقبل غلطة حرفية بسيطة، لكن إجابة تانية خالص بتتحسب غلط.</p>`}
             </div>
           `}
+          ${fb ? doctorConfirmBlock(current.item) : ""}
         </div>
       `;
     }
@@ -3317,6 +3343,7 @@
                 <span>الإجابة الصح: <strong class="ltr" style="color:var(--accent)">${escapeHtml(m.item.answer)}</strong></span>
               </div>
               ${conflictBlock(m.item)}
+              ${doctorConfirmBlock(m.item)}
               ${m.item.desc ? `
                 <div class="small">
                   الوصف الصح: <span class="ltr" style="color:var(--accent)">${escapeHtml(m.item.desc)}</span>
