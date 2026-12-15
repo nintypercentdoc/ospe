@@ -1111,6 +1111,10 @@
     let BANK_ITEMS = [];
     let bankFromFile = false;
     let bankError = "";
+    /* The stored copy is authoritative once it exists: admin edits go there and
+       every student loads it. questions.json stays as seed and fallback. */
+    let bankFromCloud = false;
+    let bankMeta = { updatedAt: 0, totalItems: 0 };
     let POOL_STATS = null;
 
     function shortCategoryLabel(q) {
@@ -1620,8 +1624,8 @@
     }
 
     async function pushChunkedAnswerKey() {
-      if (bankFromFile) return;
       if (!cloud.ready || !cloud.uid) return;
+      if (!unlockedItems.length) return;
       const CHUNK_SIZE = 12;
       const totalChunks = Math.ceil(unlockedItems.length / CHUNK_SIZE);
       const updatedStamp = Date.now();
@@ -1643,8 +1647,46 @@
       });
     }
 
+    /* First run with no stored bank: copy questions.json up once, from an admin
+       session, so every student after that reads the same stored copy. */
+    async function seedBankIfEmpty() {
+      if (!cloud.ready || !cloud.uid) return false;
+      if (bankFromCloud) return false;
+      try {
+        const meta = await getDoc(cloudDoc("answerKey", "meta"));
+        if (meta.exists() && Number((meta.data() || {}).totalChunks) > 0) return false;
+      } catch (e) {
+        return false;
+      }
+      const me = getCurrentUser();
+      if (!me || !isAdminUser(me)) return false;
+      if (!unlockedItems.length) return false;
+      await pushChunkedAnswerKey();
+      bankMeta = { updatedAt: Date.now(), totalItems: unlockedItems.length };
+      return true;
+    }
+
+    /* Owner-only safety net: put questions.json back over the stored bank. */
+    async function restoreBankFromFile() {
+      const before = unlockedItems.length;
+      await loadBankFile();
+      if (!bankFromFile) {
+        toast("ملف الأسئلة مش بيتحمّل دلوقتي — البنك زي ما هو.");
+        return false;
+      }
+      bankFromCloud = false;
+      store.keyBlob = obfuscatePayload({ version: SCHEMA_VERSION, items: unlockedItems });
+      POOL_STATS = null;
+      store.lectures = Array.from(new Set(unlockedItems.map(x => x.lecture)));
+      await pushChunkedAnswerKey();
+      bankMeta = { updatedAt: Date.now(), totalItems: unlockedItems.length };
+      saveStore(true, false);
+      toast("تم استرجاع البنك من الملف (" + toArabicDigits(unlockedItems.length) + " سؤال).");
+      render();
+      return before !== unlockedItems.length || true;
+    }
+
     async function pullChunkedAnswerKey(retries = 3) {
-      if (bankFromFile) return false;
       if (!cloud.ready || !cloud.uid) return false;
       for (let attempt = 1; attempt <= retries; attempt++) {
         try {
@@ -1662,6 +1704,8 @@
           }
           if (merged.length > 0) {
             unlockedItems = merged;
+            bankFromCloud = true;
+            bankFromFile = false;
             store.keyBlob = obfuscatePayload({ version: SCHEMA_VERSION, items: unlockedItems });
             store.lectures = Array.from(new Set(unlockedItems.map(x => x.lecture)));
             safeSetStorage(STORAGE_KEY, JSON.stringify(store));
@@ -1713,11 +1757,17 @@
 
       onSnapshot(cloudDoc("answerKey", "meta"), (snap) => {
         if (snap.exists()) {
+          const meta = snap.data() || {};
+          bankMeta = {
+            updatedAt: Number(meta.updatedAt) || 0,
+            totalItems: Number(meta.totalItems) || 0
+          };
           pullChunkedAnswerKey(3);
+          render();
         }
       }, () => {});
 
-      pullChunkedAnswerKey(3);
+      pullChunkedAnswerKey(3).then(() => seedBankIfEmpty());
 
       onSnapshot(cloudCol("results"), (snap) => {
         const list = [];
@@ -3826,8 +3876,10 @@
       return `
         <div class="card stack">
           <div class="stack-sm" style="background:var(--surface-2);border:1px solid var(--border-strong);padding:12px;border-radius:10px">
-            <strong>البنك بييجي من ملف questions.json في الريبو</strong>
-            <p class="small muted" style="margin:0">${bankFromFile ? `اتحمّل ${toArabicDigits(unlockedItems.length)} سؤال من الملف.` : `الملف مش بيتحمّل (${escapeHtml(bankError || "خطأ")}) — الموقع شغال على نسخة محفوظة في المتصفح.`} أي تعديل من التاب ده مؤقت وبيختفي مع أول تحديث للصفحة.</p>
+            <strong>${bankFromCloud ? "البنك شغال من النسخة المحفوظة" : "البنك بييجي من ملف questions.json في الريبو"}</strong>
+            <p class="small muted" style="margin:0">${bankFromCloud
+              ? `النسخة المحفوظة فيها ${toArabicDigits(unlockedItems.length)} سؤال، وآخر تعديل ${bankMeta.updatedAt ? formatDateTime(bankMeta.updatedAt) : "غير معروف"}. أي تعديل من التاب ده بيتحفظ ويوصل لكل الطلبة مع أول تحديث للصفحة عندهم.`
+              : `${bankFromFile ? `اتحمّل ${toArabicDigits(unlockedItems.length)} سؤال من الملف.` : `الملف مش بيتحمّل (${escapeHtml(bankError || "خطأ")}) — الموقع شغال على نسخة محفوظة في المتصفح.`} مفيش نسخة محفوظة في السحابة لسه، فأول تعديل من أدمن هيبدأ يحفظها.`}</p>
           </div>
           <div class="stack-sm" style="background:var(--accent-dim);border:1px solid var(--accent);padding:12px;border-radius:10px">
             <strong>استخراج صور ملف الـ PDF تلقائياً (revision_2024 handout 1.pdf)</strong>
@@ -4077,6 +4129,16 @@
               </div>
             `).join("")}
             <button class="btn btn-sm" id="add-hon-btn">+ إضافة مرتبة شرفية</button>
+          </div>
+
+          <div class="stack-sm" style="padding-top:10px;border-top:1px solid var(--border)">
+            <strong>بنك الأسئلة المحفوظ</strong>
+            <div class="small muted">
+              ${bankFromCloud
+                ? `البنك شغال من النسخة المحفوظة (${toArabicDigits(bankMeta.totalItems || unlockedItems.length)} سؤال) — آخر تعديل: ${bankMeta.updatedAt ? formatDateTime(bankMeta.updatedAt) : "غير معروف"}.`
+                : `البنك شغال من ملف questions.json (${toArabicDigits(unlockedItems.length)} سؤال) — مفيش نسخة محفوظة بعد.`}
+            </div>
+            ${isPrimaryUser(user) ? `<button class="btn btn-sm" id="restore-bank-btn" style="border-color:var(--warn);color:var(--warn)">استرجاع البنك من الملف</button>` : ""}
           </div>
 
           <div class="grid-2" style="padding-top:10px;border-top:1px solid var(--border)">
@@ -5262,6 +5324,26 @@
           notifySave();
           render();
         };
+
+        const restoreBankBtn = document.getElementById("restore-bank-btn");
+        if (restoreBankBtn) {
+          restoreBankBtn.onclick = async () => {
+            if (!isPrimaryUser(getCurrentUser())) {
+              toast("استرجاع البنك من الملف للمالك بس.");
+              return;
+            }
+            const ok = await showConfirmModal({
+              title: "استرجاع البنك من الملف؟",
+              body: "هيتم استبدال البنك المحفوظ بنسخة questions.json اللي في الريبو. النتايج والتظلمات والرانك مش هتتغير.",
+              confirmText: "استرجاع البنك",
+              danger: true
+            });
+            if (!ok) return;
+            restoreBankBtn.disabled = true;
+            await restoreBankFromFile();
+            restoreBankBtn.disabled = false;
+          };
+        }
 
         const exportBtn = document.getElementById("export-cfg-btn");
         if (exportBtn) exportBtn.onclick = () => {
