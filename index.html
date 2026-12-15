@@ -1629,17 +1629,40 @@
       const CHUNK_SIZE = 12;
       const totalChunks = Math.ceil(unlockedItems.length / CHUNK_SIZE);
       const updatedStamp = Date.now();
+      const existing = [];
+      try {
+        const snap = await getDocs(cloudCol("answerKeyChunks"));
+        snap.forEach(d => existing.push(d.id));
+      } catch (e) {}
 
+      /* chunks first, in small parallel batches, then meta last: meta is the
+         commit point, and every chunk carries its stamp so a half-finished
+         push is never read as the bank. */
+      const writes = [];
       for (let c = 0; c < totalChunks; c++) {
-        const slice = unlockedItems.slice(c * CHUNK_SIZE, (c + 1) * CHUNK_SIZE);
-        const blob = obfuscatePayload({ items: slice });
-        await setDoc(cloudDoc("answerKeyChunks", `chunk_${c}`), {
-          index: c,
-          totalChunks,
-          blob,
-          updatedAt: updatedStamp
-        });
+        writes.push((async () => {
+          const slice = unlockedItems.slice(c * CHUNK_SIZE, (c + 1) * CHUNK_SIZE);
+          const blob = obfuscatePayload({ items: slice });
+          await setDoc(cloudDoc("answerKeyChunks", `chunk_${c}`), {
+            index: c,
+            totalChunks,
+            blob,
+            updatedAt: updatedStamp
+          });
+        })());
+        if (writes.length >= 6 || c === totalChunks - 1) {
+          await Promise.all(writes);
+          writes.length = 0;
+        }
       }
+
+      for (const id of existing) {
+        const idx = Number(String(id).replace("chunk_", ""));
+        if (Number.isFinite(idx) && idx >= totalChunks) {
+          try { await deleteDoc(cloudDoc("answerKeyChunks", id)); } catch (e) {}
+        }
+      }
+
       await setDoc(cloudDoc("answerKey", "meta"), {
         totalChunks,
         totalItems: unlockedItems.length,
@@ -1690,10 +1713,17 @@
       if (!cloud.ready || !cloud.uid) return false;
       for (let attempt = 1; attempt <= retries; attempt++) {
         try {
+          const metaSnap = await getDoc(cloudDoc("answerKey", "meta"));
+          const metaStamp = metaSnap.exists() ? Number((metaSnap.data() || {}).updatedAt) || 0 : 0;
+          if (!metaStamp) return false;
           const snap = await getDocs(cloudCol("answerKeyChunks"));
           if (snap.empty) return false;
           const chunks = [];
-          snap.forEach(d => chunks.push(d.data()));
+          snap.forEach(d => {
+            const data = d.data() || {};
+            if (Number(data.updatedAt) === metaStamp) chunks.push(data);
+          });
+          if (!chunks.length) return false;
           chunks.sort((a, b) => a.index - b.index);
           const merged = [];
           for (const ch of chunks) {
