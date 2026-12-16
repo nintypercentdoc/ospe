@@ -318,6 +318,31 @@
       gap: 10px;
     }
 
+    /* the old-mistakes entry: same box as the two exam buttons, red, on its
+       own row under them and centred */
+    .review-row {
+      display: flex;
+      justify-content: center;
+      padding-top: 2px;
+    }
+
+    .review-row .btn {
+      width: auto;
+      min-width: calc(50% - 5px);
+      padding-left: 20px;
+      padding-right: 20px;
+    }
+
+    .btn-danger-solid {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #ffffff;
+    }
+
+    .btn-danger-solid:active {
+      opacity: 0.85;
+    }
+
     .stack {
       display: flex;
       flex-direction: column;
@@ -330,44 +355,177 @@
       gap: 8px;
     }
 
-    /* Clean Topbar Layout */
+    /* ===== Topbar: one shared control set for every screen ================
+       Every control in a topbar is a .tb: same height, same padding, same
+       radius, same type size, so the name chip, the actions and the back
+       buttons read as one set instead of three different shapes. */
     .topbar {
       display: flex;
       align-items: center;
-      justify-content: space-between;
       gap: 8px;
       width: 100%;
+      min-height: 44px;
     }
 
-    .topbar-group {
+    .topbar-start,
+    .topbar-end {
       display: flex;
       align-items: center;
-      gap: 6px;
-      flex-wrap: wrap;
+      gap: 8px;
+      min-width: 0;
     }
 
-    .topbar-actions {
+    .topbar-start {
+      flex: 0 1 auto;
+      overflow: hidden;
+    }
+
+    .topbar-end {
+      flex: 0 0 auto;
+      margin-inline-start: auto;
+    }
+
+    .topbar-mid {
+      flex: 1 1 auto;
       display: flex;
       align-items: center;
-      gap: 6px;
-      flex-shrink: 0;
+      justify-content: center;
+      min-width: 0;
+      padding: 0 2px;
     }
 
-    .timer-pill {
+    .topbar-title {
+      margin: 0;
+      font-size: 1.02rem;
+      font-weight: 800;
+      text-align: center;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .topbar-note {
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .tb {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      padding: 5px 10px;
-      border-radius: 999px;
+      justify-content: center;
+      gap: 6px;
+      height: 40px;
+      padding: 0 14px;
+      border-radius: 12px;
       border: 1px solid var(--border-strong);
       background: var(--surface);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 0.85rem;
+      font-weight: 700;
+      line-height: 1;
+      white-space: nowrap;
+      cursor: pointer;
+      flex: 0 0 auto;
+      max-width: 100%;
+      overflow: hidden;
+      transition: border-color var(--trans), background var(--trans), color var(--trans), opacity var(--trans);
+    }
+
+    .tb:active {
+      opacity: 0.85;
+    }
+
+    .tb-ic {
+      font-size: 0.95rem;
+      line-height: 1;
+      flex: 0 0 auto;
+    }
+
+    /* the name chip: same box as the actions, tinted so it leads the row */
+    .tb-name {
+      border-color: rgba(16, 185, 129, 0.45);
+      background: var(--accent-dim);
       color: var(--accent);
+      font-weight: 800;
+      cursor: default;
+      min-width: 0;
+      flex: 0 1 auto;
+    }
+
+    /* a long name or subtitle shrinks with an ellipsis instead of pushing
+       the actions off the row */
+    .tb > span:last-child {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+
+    .tb-accent {
+      border-color: rgba(16, 185, 129, 0.45);
+      color: var(--accent);
+    }
+
+    .tb-chip {
+      background: var(--surface-2);
+      border-color: var(--border);
+      color: var(--text-muted);
+    }
+
+    .tb-danger {
+      background: var(--danger-dim);
+      border-color: rgba(239, 68, 68, 0.5);
+      color: var(--danger);
+    }
+
+    .tb-stat {
+      background: var(--surface-2);
+      border-color: var(--border);
       font-family: var(--font-mono);
       font-size: 0.78rem;
       font-weight: 700;
-      cursor: pointer;
-      min-height: 36px;
-      white-space: nowrap;
+    }
+
+    .tb-count {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 4px;
+      border-radius: 9px;
+      background: var(--danger);
+      color: #ffffff;
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      font-weight: 800;
+      flex: 0 0 auto;
+    }
+
+    /* On the phone the actions keep their icons and drop their words, so the
+       row stays one line instead of wrapping. */
+    @media (max-width: 520px) {
+      .tb {
+        height: 38px;
+        padding: 0 11px;
+        font-size: 0.8rem;
+      }
+      .tb .tb-label {
+        display: none;
+      }
+      /* the name keeps its words; the wave goes so the text has room */
+      .tb-name .tb-ic {
+        display: none;
+      }
+      .topbar-end,
+      .topbar-start {
+        gap: 6px;
+      }
     }
 
     /* Lecture Cards */
@@ -2058,9 +2216,9 @@
     function renderThemeToggleBtn() {
       const isDark = ui.theme === "dark";
       return `
-        <button class="theme-btn" id="global-theme-toggle" type="button" aria-label="تبديل المظهر">
-          <span>${isDark ? "☀️" : "🌙"}</span>
-          <span>${isDark ? "لايت مود" : "دارك مود"}</span>
+        <button class="tb" id="global-theme-toggle" type="button" aria-label="تبديل المظهر">
+          <span class="tb-ic">${isDark ? "☀️" : "🌙"}</span>
+          <span class="tb-label">${isDark ? "لايت مود" : "دارك مود"}</span>
         </button>
       `;
     }
@@ -2782,8 +2940,8 @@
       if (cloud.enabled && !cloud.synced) {
         app.innerHTML = `
           <div class="topbar">
-            <span class="badge badge-accent">جاري الاتصال بالسحابة...</span>
-            <div class="topbar-actions">${renderThemeToggleBtn()}</div>
+            <div class="topbar-start"><span class="tb tb-name"><span>جاري الاتصال بالسحابة...</span></span></div>
+            <div class="topbar-end">${renderThemeToggleBtn()}</div>
           </div>
           <div class="card stack" style="text-align:center">
             <h2>جاري تحميل بيانات الموقع...</h2>
@@ -2850,8 +3008,8 @@
     function renderSetupScreen() {
       return `
         <div class="topbar">
-          <span class="badge badge-accent">إعداد أول مرة</span>
-          <div class="topbar-actions">${renderThemeToggleBtn()}</div>
+          <div class="topbar-start"><span class="tb tb-name"><span>إعداد أول مرة</span></span></div>
+          <div class="topbar-end">${renderThemeToggleBtn()}</div>
         </div>
         <div class="card stack">
           <div>
@@ -2923,8 +3081,8 @@
       const step = ui.loginStep;
       return `
         <div class="topbar">
-          <span class="badge">${escapeHtml(store.siteSubtitle)}</span>
-          <div class="topbar-actions">${renderThemeToggleBtn()}</div>
+          <div class="topbar-start"><span class="tb tb-chip"><span>${escapeHtml(store.siteSubtitle)}</span></span></div>
+          <div class="topbar-end">${renderThemeToggleBtn()}</div>
         </div>
 
         <div class="card stack">
@@ -3085,15 +3243,15 @@
 
       return `
         <div class="topbar">
-          <div class="topbar-group">
-            <span class="badge badge-accent">أهلاً يا ${escapeHtml(user.name)}</span>
-            ${store.showLeaderboard || admin ? `<button class="btn btn-sm" id="top-lb-btn" style="border-color:var(--accent);color:var(--accent)">🏆 الرانك</button>` : ""}
-            ${admin ? `<button class="btn btn-sm" id="open-admin-btn">الإعدادات ${(pendingAppealsCount + pendingExits) ? `(${toArabicDigits(pendingAppealsCount + pendingExits)})` : ""}</button>` : ""}
+          <div class="topbar-start">
+            <span class="tb tb-name" title="أهلاً يا ${escapeHtml(user.name)}"><span>أهلاً يا ${escapeHtml(user.name)}</span></span>
           </div>
-          <div class="topbar-actions">
+          <div class="topbar-end">
+            ${store.showLeaderboard || admin ? `<button class="tb tb-accent" id="top-lb-btn" title="الرانك"><span class="tb-ic">🏆</span><span class="tb-label">الرانك</span></button>` : ""}
+            ${admin ? `<button class="tb" id="open-admin-btn" title="الإعدادات"><span class="tb-ic">⚙️</span><span class="tb-label">الإعدادات</span>${(pendingAppealsCount + pendingExits) ? `<span class="tb-count">${toArabicDigits(pendingAppealsCount + pendingExits)}</span>` : ""}</button>` : ""}
             ${timer ? `
-              <button class="timer-pill" id="timer-toggle" title="العد التنازلي للامتحانات">
-                <span>⏱</span>
+              <button class="tb tb-stat" id="timer-toggle" title="العد التنازلي للامتحانات">
+                <span class="tb-ic">⏱</span>
                 <span>${toArabicDigits(timer.days)}d</span>
               </button>
             ` : ""}
@@ -3190,12 +3348,14 @@
             <button class="btn btn-primary" id="start-mcq">امتحن MCQ</button>
             <button class="btn" id="start-reveal" style="border-color:var(--accent);background:var(--accent-dim);color:var(--accent)">بصمجة (الإجابات ظاهرة)</button>
           </div>
+          <div class="review-row">
+            <button class="btn btn-danger-solid" id="nav-mistakes">مراجعة غلطاتك القديمة</button>
+          </div>
           <p class="small muted">كل نسخة مطبوعة من السؤال بتتسأل. السؤال اللي الملف بيعلّم عليه إجابتين مختلفتين، واللي ملهاش إجابة محددة في الملف، بيتعرضوا بس ومش بيتحسبوا في الدرجة ولا في الرانك.</p>
         </div>`}
         </div>
 
         <div class="footer-nav">
-          <button class="btn-ghost small" id="nav-mistakes">مراجعة غلطاتك القديمة</button>
           <button class="btn-ghost small" id="nav-how">إزاي الموقع بيشتغل</button>
           <button class="btn-ghost small" id="nav-logout" style="color:var(--danger)">خروج</button>
         </div>
@@ -3266,9 +3426,9 @@
       if (!pool.length) {
         return `
           <div class="topbar">
-            <button class="btn-ghost small" id="reveal-back">← رجوع للرئيسية</button>
-            <h2>بصمجة</h2>
-            <div class="topbar-actions">${renderThemeToggleBtn()}</div>
+            <button class="tb" id="reveal-back"><span class="tb-ic">←</span><span class="tb-label">رجوع</span></button>
+            <div class="topbar-mid"><span class="topbar-title">بصمجة</span></div>
+            <div class="topbar-end">${renderThemeToggleBtn()}</div>
           </div>
           <div class="card"><p class="muted">مفيش أسئلة في الجزء ده.</p></div>`;
       }
@@ -3279,9 +3439,9 @@
 
       return `
         <div class="topbar">
-          <button class="btn-ghost small" id="reveal-back">← رجوع للرئيسية</button>
-          <span class="mono small">${toArabicDigits(idx + 1)} من ${toArabicDigits(pool.length)}</span>
-          <div class="topbar-actions">${renderThemeToggleBtn()}</div>
+          <button class="tb" id="reveal-back"><span class="tb-ic">←</span><span class="tb-label">رجوع</span></button>
+          <div class="topbar-mid"><span class="topbar-note">${toArabicDigits(idx + 1)} من ${toArabicDigits(pool.length)}</span></div>
+          <div class="topbar-end">${renderThemeToggleBtn()}</div>
         </div>
 
         <div class="progress-track">
@@ -3342,10 +3502,10 @@
 
       return `
         <div class="topbar">
-          <button class="btn-ghost small" id="quit-quiz" aria-label="إنهاء الكويز">✕ خروج</button>
-          <span class="mono small">سؤال ${toArabicDigits(idx + 1)} من ${toArabicDigits(total)}</span>
-          <div class="topbar-actions">
-            <span class="badge badge-accent mono">صح ${toArabicDigits(qz.correctCount)}</span>
+          <button class="tb" id="quit-quiz" aria-label="إنهاء الكويز"><span class="tb-ic">✕</span><span class="tb-label">خروج</span></button>
+          <div class="topbar-mid"><span class="topbar-note">سؤال ${toArabicDigits(idx + 1)} من ${toArabicDigits(total)}</span></div>
+          <div class="topbar-end">
+            <span class="tb tb-accent tb-stat">صح ${toArabicDigits(qz.correctCount)}</span>
             ${renderThemeToggleBtn()}
           </div>
         </div>
@@ -3491,8 +3651,8 @@
 
       return `
         <div class="topbar">
-          <span class="badge">MCQ</span>
-          <div class="topbar-actions">${renderThemeToggleBtn()}</div>
+          <div class="topbar-start"><span class="tb tb-chip"><span>MCQ</span></span></div>
+          <div class="topbar-end">${renderThemeToggleBtn()}</div>
         </div>
 
         <div class="card stack" style="text-align:center;align-items:center">
@@ -3542,11 +3702,9 @@
 
       return `
         <div class="topbar">
-          <button class="btn-ghost small" id="rev-back">← رجوع للنتيجة</button>
-          <div class="topbar-actions">
-            <span class="badge badge-danger mono">غلطاتك: ${toArabicDigits(mistakes.length)}</span>
-            ${renderThemeToggleBtn()}
-          </div>
+          <button class="tb" id="rev-back"><span class="tb-ic">←</span><span class="tb-label">رجوع</span></button>
+          <div class="topbar-mid"><span class="tb tb-danger tb-stat">غلطاتك: ${toArabicDigits(mistakes.length)}</span></div>
+          <div class="topbar-end">${renderThemeToggleBtn()}</div>
         </div>
 
         ${mistakes.map((m, i) => {
@@ -3744,11 +3902,9 @@
 
       return `
         <div class="topbar">
-          <button class="btn-ghost small" id="mk-back">← رجوع للرئيسية</button>
-          <div class="topbar-actions">
-            ${rows.length ? `<span class="badge badge-danger mono" style="white-space:nowrap;flex-shrink:0">غلطاتك: ${toArabicDigits(rows.length)}</span>` : ""}
-            ${renderThemeToggleBtn()}
-          </div>
+          <button class="tb" id="mk-back"><span class="tb-ic">←</span><span class="tb-label">رجوع</span></button>
+          <div class="topbar-mid">${rows.length ? `<span class="tb tb-danger tb-stat">غلطاتك: ${toArabicDigits(rows.length)}</span>` : ""}</div>
+          <div class="topbar-end">${renderThemeToggleBtn()}</div>
         </div>
 
         ${rows.length ? `
@@ -3960,9 +4116,9 @@
 
       return `
         <div class="topbar">
-          <button class="btn-ghost small" id="lb-back">← رجوع</button>
-          <h2>الرانك</h2>
-          <div class="topbar-actions">${renderThemeToggleBtn()}</div>
+          <button class="tb" id="lb-back"><span class="tb-ic">←</span><span class="tb-label">رجوع</span></button>
+          <div class="topbar-mid"><span class="topbar-title">الرانك</span></div>
+          <div class="topbar-end">${renderThemeToggleBtn()}</div>
         </div>
 
         ${!store.showLeaderboard && !isAdminUser(user) ? `
@@ -4049,9 +4205,9 @@
     function renderHowItWorksScreen(user) {
       return `
         <div class="topbar">
-          <button class="btn-ghost small" id="how-back">← رجوع</button>
-          <h2>إزاي الموقع بيشتغل</h2>
-          <div class="topbar-actions">${renderThemeToggleBtn()}</div>
+          <button class="tb" id="how-back"><span class="tb-ic">←</span><span class="tb-label">رجوع</span></button>
+          <div class="topbar-mid"><span class="topbar-title">إزاي الموقع بيشتغل</span></div>
+          <div class="topbar-end">${renderThemeToggleBtn()}</div>
         </div>
 
         <div class="card stack">
@@ -4105,9 +4261,9 @@
 
       return `
         <div class="topbar">
-          <button class="btn-ghost small" id="adm-exit">← رجوع للموقع</button>
-          <h2>لوحة التحكم</h2>
-          <div class="topbar-actions">${renderThemeToggleBtn()}</div>
+          <button class="tb" id="adm-exit"><span class="tb-ic">←</span><span class="tb-label">رجوع</span></button>
+          <div class="topbar-mid"><span class="topbar-title">لوحة التحكم</span></div>
+          <div class="topbar-end">${renderThemeToggleBtn()}</div>
         </div>
 
         <div class="tabs-bar">
