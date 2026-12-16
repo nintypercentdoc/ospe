@@ -1361,7 +1361,7 @@
       "C": "C",
       "D": "D"
      },
-     "answer": "C",
+     "answer": "D",
      "answer_printed_label": "C",
      "answer_text": null,
      "option_count": 4,
@@ -1375,7 +1375,10 @@
      "duplicate_of": null,
      "duplicate_kind": null,
      "notes": [],
-     "flags": []
+     "flags": [],
+     "answer_file_mark": "C",
+     "answer_source": "doctor_confirmation_2026_12_16",
+     "confirm_note": "د. محمد علي أكد إن الإجابة الصح هي CT scan، وقال إنها CT عشان هي اللي تنفع during، عكس الـ MRI مش ينفع أديه أثناء."
     },
     {
      "id": "intro-028",
@@ -2185,7 +2188,7 @@
       "C": "C",
       "D": "D"
      },
-     "answer": "C",
+     "answer": "D",
      "answer_printed_label": "C",
      "answer_text": null,
      "option_count": 4,
@@ -2201,7 +2204,10 @@
      "notes": [],
      "flags": [
       "duplicate"
-     ]
+     ],
+     "answer_file_mark": "C",
+     "answer_source": "doctor_confirmation_2026_12_16",
+     "confirm_note": "د. محمد علي أكد إن الإجابة الصح هي CT scan، وقال إنها CT عشان هي اللي تنفع during، عكس الـ MRI مش ينفع أديه أثناء."
     },
     {
      "id": "intro-047",
