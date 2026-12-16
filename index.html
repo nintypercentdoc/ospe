@@ -3249,12 +3249,6 @@
           <div class="topbar-end">
             ${store.showLeaderboard || admin ? `<button class="tb tb-accent" id="top-lb-btn" title="الرانك"><span class="tb-ic">🏆</span><span class="tb-label">الرانك</span></button>` : ""}
             ${admin ? `<button class="tb" id="open-admin-btn" title="الإعدادات"><span class="tb-ic">⚙️</span><span class="tb-label">الإعدادات</span>${(pendingAppealsCount + pendingExits) ? `<span class="tb-count">${toArabicDigits(pendingAppealsCount + pendingExits)}</span>` : ""}</button>` : ""}
-            ${timer ? `
-              <button class="tb tb-stat" id="timer-toggle" title="العد التنازلي للامتحانات">
-                <span class="tb-ic">⏱</span>
-                <span>${toArabicDigits(timer.days)}d</span>
-              </button>
-            ` : ""}
             ${renderThemeToggleBtn()}
           </div>
         </div>
@@ -3307,6 +3301,9 @@
             <p class="muted small">${escapeHtml(store.siteSubtitle)}</p>
           </div>
           <div style="white-space:pre-line;font-size:${hasPersonalWelcome ? "0.9rem" : "1.02rem"};color:var(--text)">${escapeHtml(store.welcomeText)}</div>
+          ${timer ? `
+            <button type="button" id="exam-countdown-line" class="muted small" style="background:none;border:0;padding:0;margin:0;font-family:inherit;font-size:0.82rem;color:var(--text-muted);cursor:pointer;text-align:inherit">العد التنازلي للامتحانات: ${toArabicDigits(timer.days)}d</button>
+          ` : ""}
         </div>
 
         ${totalCount === 0 ? `
@@ -3363,9 +3360,9 @@
     }
 
     function bindWelcomeEvents(user) {
-      const tBtn = document.getElementById("timer-toggle");
-      if (tBtn) {
-        tBtn.onclick = () => {
+      const tLine = document.getElementById("exam-countdown-line");
+      if (tLine) {
+        tLine.onclick = () => {
           ui.timerExpanded = !ui.timerExpanded;
           render();
         };
