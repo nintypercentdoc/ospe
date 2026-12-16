@@ -876,7 +876,14 @@
       }
       .q-card:not(:has(> .q-side)) { max-width: 880px; margin-inline: auto; width: 100%; }
       .q-card > * { grid-column: 2; }
-      .q-card > .q-side { grid-column: 1; }
+      .q-card > .q-side {
+        grid-column: 1;
+        grid-row: 1 / span 50;
+        align-self: start;
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
       .q-card > .q-meta {
         padding-bottom: 12px;
         border-bottom: 1px solid var(--border);
@@ -3302,13 +3309,7 @@
             </div>
           ` : `<div class="small muted">السؤال مكتوب في الملف من غير اختيارات، وده نصه زي ما هو.</div>`}
           ${(it.answer && (!it.options || !it.options.length)) ? `<div class="card card-tight" style="background:var(--accent-dim);border-color:var(--accent)"><div class="small" style="color:var(--accent);font-weight:700" dir="auto">الإجابة في الملف: ${escapeHtml(it.answer)}</div></div>` : ""}
-          ${conflictBlock(it) ? `<div class="q-side">${conflictBlock(it)}</div>` : ""}
-          ${doctorConfirmBlock(it) ? `<div class="q-side">${doctorConfirmBlock(it)}</div>` : ""}
-          ${itemHasAnswer(it) ? "" : `
-            <div class="card card-tight q-side" style="background:var(--surface-2);border-color:var(--warn)">
-              <div class="small" style="color:var(--warn)">الملف المحلول مش فيه إجابة محددة للسؤال ده — بيتقرا بس ومش بيتحسب في أي نتيجة.</div>
-            </div>`}
-          ${(it.notes && it.notes.length) ? `<div class="small muted q-side" dir="auto">${escapeHtml(it.notes.join(" · "))}</div>` : ""}
+          ${(() => { const __side = `${conflictBlock(it)}${doctorConfirmBlock(it)}${itemHasAnswer(it) ? "" : `<div class="card card-tight" style="background:var(--surface-2);border-color:var(--warn)"><div class="small" style="color:var(--warn)">الملف المحلول مش فيه إجابة محددة للسؤال ده — بيتقرا بس ومش بيتحسب في أي نتيجة.</div></div>`}${(it.notes && it.notes.length) ? `<div class="small muted" dir="auto">${escapeHtml(it.notes.join(" · "))}</div>` : ""}`; return __side.trim() ? `<div class="q-side">${__side}</div>` : ""; })()}
         </div>
 
         <div class="grid-2">
@@ -3363,7 +3364,7 @@
             <span class="badge mono q-cat" dir="auto">${escapeHtml(current.item.category || "")}</span>
             <span class="small muted ltr" style="white-space:nowrap">${escapeHtml(current.item.lecture || "")}${current.item.pdfPage ? ` · p.${current.item.pdfPage}` : ""}</span>
           </div>
-          ${current.counted ? "" : `<span class="badge q-side" style="border-color:var(--warn);color:var(--warn);align-self:flex-start">مش محسوب في الدرجة</span>`}
+
           ${(current.item.stem || "").trim()
             ? `<h2 style="font-size:1.15rem;margin:0;text-align:start;line-height:1.5" dir="auto">${escapeHtml(current.item.stem)}</h2>`
             : `<h2 class="ltr" style="font-size:1.2rem;text-align:left">${escapeHtml(current.item.numberPrinted || "—")}</h2>`}
@@ -3444,7 +3445,7 @@
               ` : `<p class="small muted">بتكتب الإجابة بنفسك من غير ما تشوف الاختيارات. التصحيح بيقبل غلطة حرفية بسيطة، لكن إجابة تانية خالص بتتحسب غلط.</p>`}
             </div>
           `}
-          ${fb ? `<div class="q-side">${doctorConfirmBlock(current.item)}</div>` : ""}
+          ${(() => { const __side = `${current.counted ? "" : `<span class="badge" style="border-color:var(--warn);color:var(--warn);align-self:flex-start">مش محسوب في الدرجة</span>`}${fb ? doctorConfirmBlock(current.item) : ""}`; return __side.trim() ? `<div class="q-side">${__side}</div>` : ""; })()}
         </div>
       `;
     }
@@ -3745,7 +3746,7 @@
         <div class="topbar">
           <button class="btn-ghost small" id="mk-back">← رجوع للرئيسية</button>
           <div class="topbar-actions">
-            <span class="badge badge-danger mono">غلطاتك: ${toArabicDigits(rows.length)}</span>
+            ${rows.length ? `<span class="badge badge-danger mono" style="white-space:nowrap;flex-shrink:0">غلطاتك: ${toArabicDigits(rows.length)}</span>` : ""}
             ${renderThemeToggleBtn()}
           </div>
         </div>
