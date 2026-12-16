@@ -1253,6 +1253,10 @@
     function conflictBlock(it) {
       const c = it && ANSWER_CONFLICTS[it.id];
       if (!c) return "";
+      /* The lecturer settled this one: confirm_note / confirm_image ride on the
+         item, and his confirmation replaces the file warning. The id stays in
+         ANSWER_CONFLICTS so the question is still left out of the score. */
+      if (String(it.confirmNote || "").trim() || String(it.confirmImage || "").trim()) return "";
       return `
         <div class="conflict-block">
           <div class="small" style="color:var(--warn);font-weight:700" dir="auto">${escapeHtml(c.note || "الملف فيه نسختين للسؤال ده بإجابتين مختلفتين.")}</div>
