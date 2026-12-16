@@ -790,6 +790,125 @@
     .hidden {
       display: none !important;
     }
+
+    /* --- all-time mistakes review --- */
+    .mk-wrap {
+      container-type: inline-size;
+    }
+    .mk-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 12px;
+      align-items: start;
+    }
+    /* Two cards per row only when the reading column itself is wide enough;
+       on the phone column this never applies. */
+    @container (min-width: 820px) {
+      .mk-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+    }
+
+    /* ===== Wide screens (tablet landscape and up) =========================
+       Everything below lives inside min-width media queries, so a phone
+       renders exactly what it rendered before. ============================ */
+    .lec-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .home-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    @media (min-width: 700px) {
+      body { padding-left: 24px; padding-right: 24px; }
+      .shell { max-width: 720px; }
+    }
+
+    @media (min-width: 900px) {
+      body { padding: 18px 32px 44px; }
+      .shell { max-width: 1140px; gap: 18px; padding-top: 4px; }
+
+      h1 { font-size: 1.95rem; }
+      .card { padding: 22px; }
+      .q-stem { font-size: 1.12rem; }
+      .option-btn { min-height: 58px; font-size: 1.03rem; padding: 15px 18px; }
+      .reveal-opt { font-size: 1rem; padding: 13px 14px; }
+      .btn { min-height: 50px; }
+      .big-num { font-size: 3.6rem; }
+
+      /* the header stays in view while the page scrolls */
+      .topbar {
+        position: sticky;
+        top: 0;
+        z-index: 30;
+        padding: 8px 0;
+        background: var(--bg);
+      }
+
+      /* lectures: a grid of cards instead of one long column */
+      .lec-list {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr);
+        gap: 14px;
+      }
+      .lec-block {
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 14px;
+        background: var(--bg);
+      }
+      .lec-block-title { font-size: 0.9rem; }
+      .lecture-item { min-height: 64px; padding: 14px; }
+
+      /* question: question and options in one column, the rest beside it */
+      .q-card:has(> .q-side) {
+        display: grid;
+        grid-template-columns: minmax(300px, 340px) minmax(0, 1fr);
+        column-gap: 28px;
+        row-gap: 16px;
+        align-items: start;
+        align-content: start;
+        grid-auto-flow: row dense;
+      }
+      .q-card:not(:has(> .q-side)) { max-width: 880px; margin-inline: auto; width: 100%; }
+      .q-card > * { grid-column: 2; }
+      .q-card > .q-side { grid-column: 1; }
+      .q-card > .q-meta {
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--border);
+      }
+      .q-card > .q-meta .q-cat { max-width: 70%; font-size: 0.8rem; }
+      .lesion-frame {
+        aspect-ratio: auto;
+        height: min(38vh, 340px);
+        max-width: 860px;
+        margin-inline: auto;
+      }
+
+      /* rank: the podium keeps a readable width, rows get room */
+      .podium { max-width: 620px; margin-inline: auto; }
+      .table-row { padding: 12px 16px; }
+      .toast { max-width: 520px; }
+    }
+
+    @media (min-width: 1000px) {
+      .home-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 400px) minmax(0, 1fr);
+        align-items: start;
+        gap: 18px;
+      }
+    }
+
+    @media (min-width: 1200px) {
+      .shell { max-width: 1240px; }
+      .lec-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .home-grid { grid-template-columns: minmax(0, 430px) minmax(0, 1fr); }
+    }
   </style>
 </head>
 <body>
@@ -822,6 +941,8 @@
     const collection = FB_DB ? FB_DB.collection : null;
     const onSnapshot = FB_DB ? FB_DB.onSnapshot : null;
     const getDocs = FB_DB ? FB_DB.getDocs : null;
+    const query = FB_DB ? FB_DB.query : null;
+    const where = FB_DB ? FB_DB.where : null;
 
     /* =========================================================================
        1. CONFIGURATION & CONSTANTS
@@ -1556,6 +1677,7 @@
         results: [],
         appeals: [],
         exitRequests: [],
+        attempts: [],
         honorary: [{ name: "لارا", reason: "حلت كتابة" }]
       };
     }
@@ -1915,7 +2037,8 @@
       pdfProgress: "",
       withDesc: safeGetStorage("derma_vq_withdesc") === "1",
       quiz: null,
-      lastAttempt: null
+      lastAttempt: null,
+      mistakes: { loading: false, filter: "all", rows: [] }
     };
 
     function applyTheme(t) {
@@ -2522,11 +2645,107 @@
         }
       }
 
+      saveAttemptHistory(qz, { resultId: attemptRecord.id });
       clearLiveAttempt();
       ui.lastAttempt = attemptRecord;
       ui.quiz = null;
       ui.screen = "result";
       render();
+    }
+
+    /* =========================================================================
+       8.4 ATTEMPT HISTORY (كل محاولة وإجاباتها، عشان مراجعة الغلطات القديمة)
+       The rank rows in `results` keep their shape and are not touched: this is a
+       second record, one document per finished attempt, holding what was asked
+       and what was picked.
+       ========================================================================= */
+    /* The local copy is only a cache (the cloud collection is the record), kept
+       small on purpose: localStorage also holds the question bank. */
+    const ATTEMPT_LOCAL_CAP = 15;
+
+    function compactAttemptAnswers(answers) {
+      return (answers || []).map(a => ({
+        itemId: String((a.item && a.item.id) || ""),
+        lecture: String((a.item && a.item.lecture) || ""),
+        source: (a.item && a.item.source) === "shihab" ? "shihab" : "lecture",
+        category: String((a.item && a.item.category) || ""),
+        stem: String((a.item && a.item.stem) || ""),
+        answer: String((a.item && a.item.answer) || ""),
+        desc: String((a.item && a.item.desc) || ""),
+        userAnswer: String(a.userAnswer || ""),
+        userDesc: String(a.userDesc || ""),
+        isCorrect: Boolean(a.isCorrect),
+        counted: a.counted !== false,
+        diagCorrect: a.diagCorrect === undefined ? null : a.diagCorrect,
+        descCorrect: a.descCorrect === undefined ? null : a.descCorrect
+      }));
+    }
+
+    function buildAttemptHistory(qz, extra) {
+      const me = getCurrentUser() || {};
+      const answers = compactAttemptAnswers(qz.answers);
+      const scoredTotal = qz.scoredTotal || qz.questions.filter(q => q.counted).length;
+      return {
+        id: qz.attemptId,
+        name: String(me.name || ""),
+        nameKey: normalizeName(me.name),
+        poolKey: qz.lecture,
+        poolLabel: poolLabel(qz.lecture),
+        mode: qz.mode,
+        withDesc: Boolean(qz.withDesc),
+        isAllQuestions: Boolean(qz.isAllQuestions),
+        score: Number(qz.correctCount) || 0,
+        scoredTotal: scoredTotal,
+        total: qz.questions.length,
+        answered: answers.length,
+        wrong: answers.filter(a => !a.isCorrect).length,
+        durationSec: Math.max(1, Math.round((Date.now() - qz.startedAt) / 1000)),
+        startedAt: qz.startedAt,
+        ts: Date.now(),
+        partial: Boolean(extra.partial),
+        resultId: String(extra.resultId || ""),
+        answers: answers
+      };
+    }
+
+    /* One document per attempt in `attempts`, keyed by the attempt id, so writing
+       it twice (exit button, then page hide) updates the same row instead of
+       duplicating it. */
+    function saveAttemptHistory(qz, extra = {}) {
+      if (!qz || !Array.isArray(qz.answers) || !qz.answers.length) return null;
+      const docObj = buildAttemptHistory(qz, extra);
+      if (!docObj.nameKey) return null;
+      const list = (store.attempts || []).filter(a => a && a.id !== docObj.id);
+      list.unshift(docObj);
+      store.attempts = list.sort((a, b) => (b.ts || 0) - (a.ts || 0)).slice(0, ATTEMPT_LOCAL_CAP);
+      safeSetStorage(STORAGE_KEY, JSON.stringify(store));
+      if (cloud.ready && cloud.uid) {
+        setDoc(cloudDoc("attempts", docObj.id), docObj).catch(() => {});
+      }
+      return docObj;
+    }
+
+    /* Only this student's rows come back: the cloud read is filtered on their own
+       name key, and the local copy is filtered the same way. */
+    async function loadMyAttempts() {
+      const me = getCurrentUser();
+      const key = normalizeName(me && me.name);
+      if (!key) return [];
+      const byId = new Map();
+      (store.attempts || []).forEach(a => {
+        if (a && a.id && normalizeName(a.nameKey || a.name) === key) byId.set(a.id, a);
+      });
+      if (cloud.ready && cloud.uid && typeof query === "function" && typeof where === "function") {
+        try {
+          const snap = await getDocs(query(cloudCol("attempts"), where("nameKey", "==", key)));
+          snap.forEach(d => byId.set(d.id, { id: d.id, ...d.data() }));
+          store.attempts = Array.from(byId.values())
+            .sort((a, b) => (b.ts || 0) - (a.ts || 0))
+            .slice(0, ATTEMPT_LOCAL_CAP);
+          safeSetStorage(STORAGE_KEY, JSON.stringify(store));
+        } catch (e) {}
+      }
+      return Array.from(byId.values()).sort((a, b) => (b.ts || 0) - (a.ts || 0));
     }
 
     /* =========================================================================
@@ -2604,6 +2823,9 @@
       } else if (ui.screen === "review") {
         app.innerHTML = renderReviewScreen(user);
         bindReviewEvents(user);
+      } else if (ui.screen === "mistakes") {
+        app.innerHTML = renderMistakesScreen(user);
+        bindMistakesEvents(user);
       } else if (ui.screen === "leaderboard") {
         app.innerHTML = renderLeaderboardScreen(user);
         bindLeaderboardEvents();
@@ -2913,6 +3135,7 @@
           </div>
         ` : ""}
 
+        <div class="home-grid">
         <div class="card stack" style="${!hasPersonalWelcome ? "text-align:center" : ""}">
           <div>
             <h1>${escapeHtml(store.siteTitle)}</h1>
@@ -2935,7 +3158,7 @@
             <h2>اختار المحاضرة</h2>
             <span class="small muted">الرانك لكل محاضرة لوحدها</span>
           </div>
-          ${lectures.map(lec => {
+          <div class="lec-list">${lectures.map(lec => {
             const lecKey = poolKeyFor(lec, "lecture");
             const shiKey = poolKeyFor(lec, "shihab");
             const lecStats = poolStats(lecKey);
@@ -2954,7 +3177,7 @@
                   </button>
                 </div>
               </div>`;
-          }).join("")}
+          }).join("")}</div>
 
           <div class="grid-2" style="padding-top:4px">
             <button class="btn btn-primary" id="start-mcq">امتحن MCQ</button>
@@ -2962,8 +3185,10 @@
           </div>
           <p class="small muted">كل نسخة مطبوعة من السؤال بتتسأل. السؤال اللي الملف بيعلّم عليه إجابتين مختلفتين، واللي ملهاش إجابة محددة في الملف، بيتعرضوا بس ومش بيتحسبوا في الدرجة ولا في الرانك.</p>
         </div>`}
+        </div>
 
         <div class="footer-nav">
+          <button class="btn-ghost small" id="nav-mistakes">مراجعة غلطاتك القديمة</button>
           <button class="btn-ghost small" id="nav-how">إزاي الموقع بيشتغل</button>
           <button class="btn-ghost small" id="nav-logout" style="color:var(--danger)">خروج</button>
         </div>
@@ -3013,6 +3238,8 @@
         ui.screen = "admin";
         render();
       };
+      const mistakesBtn = document.getElementById("nav-mistakes");
+      if (mistakesBtn) mistakesBtn.onclick = () => openMistakesScreen();
       document.getElementById("nav-how").onclick = () => {
         ui.screen = "how";
         render();
@@ -3054,8 +3281,8 @@
           <div class="progress-fill" style="width:${pct}%"></div>
         </div>
 
-        <div class="card stack">
-          <div class="row-between" style="gap:8px;align-items:flex-start">
+        <div class="card stack q-card">
+          <div class="row-between q-meta" style="gap:8px;align-items:flex-start">
             <span class="badge mono q-cat" dir="auto">${escapeHtml(it.category || "")}</span>
             <span class="small muted ltr" style="white-space:nowrap">${escapeHtml(it.lecture)}${it.pdfPage ? ` · p.${it.pdfPage}` : ""}</span>
           </div>
@@ -3075,13 +3302,13 @@
             </div>
           ` : `<div class="small muted">السؤال مكتوب في الملف من غير اختيارات، وده نصه زي ما هو.</div>`}
           ${(it.answer && (!it.options || !it.options.length)) ? `<div class="card card-tight" style="background:var(--accent-dim);border-color:var(--accent)"><div class="small" style="color:var(--accent);font-weight:700" dir="auto">الإجابة في الملف: ${escapeHtml(it.answer)}</div></div>` : ""}
-          ${conflictBlock(it)}
-          ${doctorConfirmBlock(it)}
+          ${conflictBlock(it) ? `<div class="q-side">${conflictBlock(it)}</div>` : ""}
+          ${doctorConfirmBlock(it) ? `<div class="q-side">${doctorConfirmBlock(it)}</div>` : ""}
           ${itemHasAnswer(it) ? "" : `
-            <div class="card card-tight" style="background:var(--surface-2);border-color:var(--warn)">
+            <div class="card card-tight q-side" style="background:var(--surface-2);border-color:var(--warn)">
               <div class="small" style="color:var(--warn)">الملف المحلول مش فيه إجابة محددة للسؤال ده — بيتقرا بس ومش بيتحسب في أي نتيجة.</div>
             </div>`}
-          ${(it.notes && it.notes.length) ? `<div class="small muted" dir="auto">${escapeHtml(it.notes.join(" · "))}</div>` : ""}
+          ${(it.notes && it.notes.length) ? `<div class="small muted q-side" dir="auto">${escapeHtml(it.notes.join(" · "))}</div>` : ""}
         </div>
 
         <div class="grid-2">
@@ -3131,12 +3358,12 @@
           <img src="${current.item.img}" alt="Clinical dermatology lesion" />
         </div>` : ""}
 
-        <div class="card stack">
-          <div class="row-between" style="gap:8px;align-items:flex-start">
+        <div class="card stack q-card">
+          <div class="row-between q-meta" style="gap:8px;align-items:flex-start">
             <span class="badge mono q-cat" dir="auto">${escapeHtml(current.item.category || "")}</span>
             <span class="small muted ltr" style="white-space:nowrap">${escapeHtml(current.item.lecture || "")}${current.item.pdfPage ? ` · p.${current.item.pdfPage}` : ""}</span>
           </div>
-          ${current.counted ? "" : `<span class="badge" style="border-color:var(--warn);color:var(--warn);align-self:flex-start">مش محسوب في الدرجة</span>`}
+          ${current.counted ? "" : `<span class="badge q-side" style="border-color:var(--warn);color:var(--warn);align-self:flex-start">مش محسوب في الدرجة</span>`}
           ${(current.item.stem || "").trim()
             ? `<h2 style="font-size:1.15rem;margin:0;text-align:start;line-height:1.5" dir="auto">${escapeHtml(current.item.stem)}</h2>`
             : `<h2 class="ltr" style="font-size:1.2rem;text-align:left">${escapeHtml(current.item.numberPrinted || "—")}</h2>`}
@@ -3217,7 +3444,7 @@
               ` : `<p class="small muted">بتكتب الإجابة بنفسك من غير ما تشوف الاختيارات. التصحيح بيقبل غلطة حرفية بسيطة، لكن إجابة تانية خالص بتتحسب غلط.</p>`}
             </div>
           `}
-          ${fb ? doctorConfirmBlock(current.item) : ""}
+          ${fb ? `<div class="q-side">${doctorConfirmBlock(current.item)}</div>` : ""}
         </div>
       `;
     }
@@ -3289,6 +3516,7 @@
               <strong>عاش يا دكتور! مفيش ولا غلطة 👏</strong>
             </div>
           `}
+          <button class="btn" id="go-mistakes">كل غلطاتك القديمة</button>
           ${store.showLeaderboard ? `<button class="btn" id="go-lb">الرانك</button>` : ""}
           <button class="btn" id="go-home">رجوع للرئيسية</button>
         </div>
@@ -3298,6 +3526,8 @@
     function bindResultEvents() {
       const rev = document.getElementById("go-review");
       if (rev) rev.onclick = () => { ui.screen = "review"; render(); };
+      const allMistakes = document.getElementById("go-mistakes");
+      if (allMistakes) allMistakes.onclick = () => openMistakesScreen();
       const lb = document.getElementById("go-lb");
       if (lb) lb.onclick = () => { ui.screen = "leaderboard"; render(); };
       document.getElementById("go-home").onclick = () => { ui.screen = "welcome"; render(); };
@@ -3416,6 +3646,158 @@
           render();
         };
       });
+    }
+
+    /* --- 10.6c ALL-TIME MISTAKES (غلطاتك من كل المحاولات) --- */
+    function itemById(id) {
+      const key = String(id || "");
+      if (!key) return null;
+      return unlockedItems.find(it => String(it.id) === key) || null;
+    }
+
+    /* One row per question, not one row per wrong answer: the newest wrong answer
+       is kept and the row counts how many times the question was missed. The live
+       bank item is attached when the question still exists, so the doctor card
+       and the file-conflict note follow the same rules as the review screen. */
+    function collectMistakes(attempts) {
+      const rows = [];
+      const seen = new Map();
+      (attempts || []).forEach(att => {
+        (att.answers || []).forEach(a => {
+          if (!a || a.isCorrect) return;
+          const key = String(a.itemId || "");
+          const prev = seen.get(key);
+          if (prev) { prev.times++; return; }
+          const row = {
+            itemId: key,
+            lecture: String(a.lecture || ""),
+            source: a.source === "shihab" ? "shihab" : "lecture",
+            category: String(a.category || ""),
+            stem: String(a.stem || ""),
+            answer: String(a.answer || ""),
+            desc: String(a.desc || ""),
+            userAnswer: String(a.userAnswer || ""),
+            userDesc: String(a.userDesc || ""),
+            counted: a.counted !== false,
+            descCorrect: a.descCorrect,
+            mode: att.mode,
+            attemptTs: att.ts || 0,
+            partial: Boolean(att.partial),
+            times: 1,
+            live: itemById(a.itemId)
+          };
+          seen.set(key, row);
+          rows.push(row);
+        });
+      });
+      return rows;
+    }
+
+    function renderMistakesScreen(user) {
+      const st = ui.mistakes || { loading: false, filter: "all", rows: [] };
+      const rows = st.rows || [];
+      const lectureCounts = [];
+      rows.forEach(r => {
+        const name = (r.live && r.live.lecture) || r.lecture || "غير معروف";
+        let found = lectureCounts.find(x => x.name === name);
+        if (!found) { found = { name: name, count: 0 }; lectureCounts.push(found); }
+        found.count++;
+      });
+      const filter = st.filter || "all";
+      const rowLecture = r => (r.live && r.live.lecture) || r.lecture || "غير معروف";
+      const shown = filter === "all" ? rows : rows.filter(r => rowLecture(r) === filter);
+
+      const chips = rows.length ? `
+        <div class="tabs-bar">
+          <button class="tab-pill ${filter === "all" ? "active" : ""}" data-mk-filter="all">كل المحاضرات (${toArabicDigits(rows.length)})</button>
+          ${lectureCounts.map(l => `<button class="tab-pill ${filter === l.name ? "active" : ""}" data-mk-filter="${escapeHtml(l.name)}">${escapeHtml(l.name)} (${toArabicDigits(l.count)})</button>`).join("")}
+        </div>` : "";
+
+      const cards = shown.map(r => {
+        const it = r.live || {
+          id: r.itemId, stem: r.stem, answer: r.answer, desc: r.desc,
+          lecture: r.lecture, category: r.category, options: [], img: ""
+        };
+        return `
+          <div class="card stack-sm">
+            <div class="row-between">
+              <span class="badge mono ${r.times > 1 ? "badge-danger" : ""}">${r.times > 1 ? `غلطتها ${toArabicDigits(r.times)} مرات` : "غلطة واحدة"}</span>
+              <span class="small muted ltr">${escapeHtml(rowLecture(r))}</span>
+            </div>
+            ${hasRealItemImage(it) ? `<div class="lesion-frame"><img src="${it.img}" alt="Mistake lesion" /></div>` : ""}
+            <div class="small" dir="auto" style="color:var(--accent);font-weight:700">${escapeHtml(it.category || "")}</div>
+            <div class="q-stem" dir="auto">${escapeHtml(it.stem || "")}</div>
+            ${r.userDesc ? `<div class="small">وصفك: <strong class="ltr" style="color:${r.descCorrect ? "var(--accent)" : "var(--danger)"}">${escapeHtml(r.userDesc)}</strong></div>` : ""}
+            <div class="small">إجابتك: <strong class="ltr" style="color:var(--danger)">${escapeHtml(r.userAnswer || "(فاضي)")}</strong></div>
+            <div class="small">الإجابة الصح: <strong class="ltr" style="color:var(--accent)">${escapeHtml(it.answer || "")}</strong></div>
+            ${it.desc ? `<div class="small">الوصف الصح: <span class="ltr" style="color:var(--accent)">${escapeHtml(it.desc)}</span></div>` : ""}
+            ${r.live ? conflictBlock(r.live) : ""}
+            ${r.live ? doctorConfirmBlock(r.live) : ""}
+            ${r.counted ? "" : `<div class="small" style="color:var(--warn)">السؤال ده مش محسوب في الدرجة.</div>`}
+            <div class="row-between small muted">
+              <span>${r.mode === "written" ? "كتابة" : "MCQ"}${r.partial ? " · محاولة خرجت في نصها" : ""}</span>
+              <span class="mono">${formatDateTime(r.attemptTs)}</span>
+            </div>
+          </div>`;
+      }).join("");
+
+      return `
+        <div class="topbar">
+          <button class="btn-ghost small" id="mk-back">← رجوع للرئيسية</button>
+          <div class="topbar-actions">
+            <span class="badge badge-danger mono">غلطاتك: ${toArabicDigits(rows.length)}</span>
+            ${renderThemeToggleBtn()}
+          </div>
+        </div>
+
+        ${rows.length ? `
+        <div class="card card-tight stack-sm">
+          <strong>مراجعة كل غلطاتك</strong>
+          <span class="small muted">كل سؤال غلطت فيه في أي محاولة، من أول ما الموقع بدأ يحفظ إجاباتك. السؤال اللي غلطته أكتر من مرة بيظهر مرة واحدة ومكتوب فوقه عدد المرات.</span>
+        </div>` : ""}
+
+        ${st.loading ? `<div class="card" style="text-align:center"><span class="small muted">بلمّ غلطاتك من محاولاتك...</span></div>` : ""}
+
+        ${!st.loading && !rows.length ? `
+          <div class="card stack-sm" style="text-align:center">
+            <strong>مفيش غلطات محفوظة ليك لسه 👌</strong>
+            <span class="small muted">أول ما تخلص محاولة وتغلط في سؤال، هتلاقيه هنا تراجعه في أي وقت.</span>
+          </div>` : ""}
+
+        ${chips}
+        ${shown.length ? `<div class="mk-wrap"><div class="mk-grid">${cards}</div></div>` : ""}
+        <button class="btn ${rows.length ? "btn-primary" : ""}" id="mk-home">رجوع للرئيسية</button>
+      `;
+    }
+
+    function bindMistakesEvents(user) {
+      const back = document.getElementById("mk-back");
+      if (back) back.onclick = () => { ui.screen = "welcome"; render(); };
+      const home = document.getElementById("mk-home");
+      if (home) home.onclick = () => { ui.screen = "welcome"; render(); };
+      document.querySelectorAll("[data-mk-filter]").forEach(btn => {
+        btn.onclick = () => {
+          ui.mistakes = { ...(ui.mistakes || {}), filter: btn.getAttribute("data-mk-filter") };
+          render();
+        };
+      });
+    }
+
+    function openMistakesScreen() {
+      ui.screen = "mistakes";
+      ui.mistakes = { loading: true, filter: "all", rows: [] };
+      render();
+      loadMyAttempts()
+        .then(attempts => {
+          if (ui.screen !== "mistakes") return;
+          ui.mistakes = { loading: false, filter: (ui.mistakes && ui.mistakes.filter) || "all", rows: collectMistakes(attempts) };
+          render();
+        })
+        .catch(() => {
+          if (ui.screen !== "mistakes") return;
+          ui.mistakes = { loading: false, filter: "all", rows: [] };
+          render();
+        });
     }
 
     /* --- 10.6b PODIUM (منصة تكريم) --- */
@@ -4446,6 +4828,7 @@
     async function fileExitRequest(qz, reason) {
       const req = createExitRequest(qz, reason);
       if (!req) return null;
+      saveAttemptHistory(qz, { partial: true });
       saveStore(false);
       clearLiveAttempt();
       await pushExitRequest(req);
@@ -4594,6 +4977,7 @@
         if (!isPastHalf(qz) || !exitRequestApplies(qz)) return;
         const req = createExitRequest(qz, "left-page");
         if (!req) return;
+        saveAttemptHistory(qz, { partial: true });
         saveStore(false);
         clearLiveAttempt();
         pushExitRequest(req).catch(() => {});
