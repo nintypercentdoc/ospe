@@ -13601,7 +13601,7 @@
       "C": "C",
       "D": "D"
      },
-     "answer": "C",
+     "answer": "D",
      "answer_printed_label": "C",
      "answer_text": null,
      "option_count": 4,
@@ -13615,7 +13615,11 @@
      "duplicate_of": null,
      "duplicate_kind": null,
      "notes": [],
-     "flags": []
+     "flags": [],
+     "answer_file_mark": "C",
+     "answer_source": "coordinator_confirmation_2026_12_17",
+     "confirm_note": "منسق الدفعة أكد إن الإجابة الصح هي D.",
+     "confirm_image": null
     },
     {
      "id": "anemia-003",
