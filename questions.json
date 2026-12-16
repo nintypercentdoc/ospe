@@ -121,6 +121,45 @@
      "note": "الخيارات زي ما هي في البنك، بـ Thyroid مكررة في نسختين."
     }
    ]
+  },
+  "corrections_2026_12_16": {
+   "date": "2026-12-16",
+   "source_ar": "أحمد بعت صورة لكل سؤال على تيليجرام (١٦ ديسمبر ٢٠٢٦) وبعد كل صورة حرف الإجابة الصح.",
+   "what_changed": "answer + answer_file_mark (العلامة الأصلية في الملف) + answer_source. الخيارات زي ما هي بالحرف، ومفيش صورة تأكيد على الأسئلة دي.",
+   "groups": [
+    {
+     "question": "Which method is commonly used to test for Methicillin-resistant Staphylococcus aureus (MRSA)?",
+     "answer": "Cefoxitin disc diffusion (B)",
+     "ids": [
+      "micro-022"
+     ],
+     "before": "مفيش إجابة معلّمة في الملف"
+    },
+    {
+     "question": "The most effective infection control practice is:",
+     "answer": "Hand hygiene (A)",
+     "ids": [
+      "micro-043"
+     ],
+     "before": "مفيش إجابة معلّمة في الملف"
+    },
+    {
+     "question": "In B thalassemia patients, HB electrophoresis usually show:",
+     "answer": "High Hb A2 (B)",
+     "ids": [
+      "anemia-066"
+     ],
+     "before": "None of the above (D)"
+    },
+    {
+     "question": "All of the following investigate iron status except:",
+     "answer": "RDW (C)",
+     "ids": [
+      "anemia-129"
+     ],
+     "before": "TIBC (B)"
+    }
+   ]
   }
  },
  "stats": {
@@ -16290,7 +16329,7 @@
       "C": "C",
       "D": "D"
      },
-     "answer": "D",
+     "answer": "B",
      "answer_printed_label": "D",
      "answer_text": null,
      "option_count": 4,
@@ -16306,7 +16345,9 @@
      "notes": [],
      "flags": [
       "duplicate"
-     ]
+     ],
+     "answer_file_mark": "D",
+     "answer_source": "correction_2026_12_16"
     },
     {
      "id": "anemia-067",
@@ -19012,7 +19053,7 @@
       "D": "D",
       "E": "E"
      },
-     "answer": "B",
+     "answer": "C",
      "answer_printed_label": "B",
      "answer_text": null,
      "option_count": 5,
@@ -19028,7 +19069,9 @@
      "notes": [],
      "flags": [
       "options_more_than_4"
-     ]
+     ],
+     "answer_file_mark": "B",
+     "answer_source": "correction_2026_12_16"
     },
     {
      "id": "anemia-130",
@@ -23715,7 +23758,7 @@
       "C": "C",
       "D": "D"
      },
-     "answer": null,
+     "answer": "B",
      "answer_printed_label": null,
      "answer_text": null,
      "option_count": 4,
@@ -23731,7 +23774,9 @@
      "notes": [],
      "flags": [
       "no_answer_marked_in_source"
-     ]
+     ],
+     "answer_file_mark": null,
+     "answer_source": "correction_2026_12_16"
     },
     {
      "id": "micro-023",
@@ -24611,7 +24656,7 @@
       "B": "B",
       "C": "C"
      },
-     "answer": null,
+     "answer": "A",
      "answer_printed_label": null,
      "answer_text": null,
      "option_count": 3,
@@ -24628,7 +24673,9 @@
      "flags": [
       "options_fewer_than_4",
       "no_answer_marked_in_source"
-     ]
+     ],
+     "answer_file_mark": null,
+     "answer_source": "correction_2026_12_16"
     },
     {
      "id": "micro-044",
