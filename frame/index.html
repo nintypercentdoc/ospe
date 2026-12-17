@@ -41,6 +41,8 @@
   .btn.gold{background:linear-gradient(180deg,#e2c07c,#c79a4e);border-color:#e8cc92;color:#2a1a06}
   .btn:disabled{opacity:.4;cursor:default}
   .btn.small{flex:0 0 auto;min-height:40px;font-size:13px;padding:0 12px;border-radius:12px}
+  .grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;width:100%}
+  .grid3 .btn{width:100%;min-height:42px;font-size:13px;padding:0 6px}
   .btn.ghost{background:transparent}
   .btn input{display:none}
 
@@ -90,11 +92,11 @@
     <label for="zoom">تكبير</label>
     <input id="zoom" type="range" min="100" max="400" value="100" />
   </div>
-  <div class="row wrap" style="gap:8px">
+  <div class="grid3">
     <button class="btn small" id="rotL">لف شمال</button>
     <button class="btn small" id="rotR">لف يمين</button>
     <button class="btn small" id="flip">اعكس</button>
-    <button class="btn small" id="reset">رجّع زي الأول</button>
+    <button class="btn small" id="reset">رجّع</button>
     <button class="btn small ghost" id="toggleFrame">شيل الفريم</button>
   </div>
 </div>
