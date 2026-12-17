@@ -6256,7 +6256,7 @@
       const sub = await currentPushSubscription();
       if (sub) {
         savePushSubscription(user, sub).catch(() => {});
-        show("شغالة ✓", "هيوصلك تنبيه على الجهاز ده لما المالك يبعت حاجة.", null);
+        show("شغالة ✓", "هيوصلك تنبيه على الجهاز ده أول ما ينزل جديد على الموقع.", null);
         return;
       }
 
@@ -6294,7 +6294,7 @@
         return;
       }
 
-      show("مش شغالة", "شغّل التنبيهات عشان يوصلك تنبيه على الجهاز ده لما المالك يبعت حاجة.", {
+      show("مش شغالة", "شغّل التنبيهات عشان يوصلك تنبيه على الجهاز ده أول ما ينزل جديد على الموقع.", {
         label: "شغّل التنبيهات",
         run: async () => {
           btn.disabled = true;
@@ -6643,7 +6643,7 @@
         <div class="card stack">
           <div>
             <h3>التنبيهات</h3>
-            <p class="small muted" style="margin:0">ابعت تنبيه لطالب واحد أو للكل. الرسالة بتخرج من السيرفر كل ٥ دقايق تقريبًا، ومحدش غيرك يقدر يبعت لأن كل رسالة بتتوقّع بمفتاح جهازك.</p>
+            <p class="small muted" style="margin:0">ابعت تنبيه لطالب واحد أو للكل. الرسالة بتخرج من السيرفر كل ٥ دقايق تقريبًا، ومفيش حد تاني يقدر يبعت لأن كل رسالة لازم تتوقّع بمفتاح جهاز مسجّل.</p>
           </div>
           <div id="push-key-box" class="stack-sm"></div>
           <div class="stack-sm" id="push-devices-box"></div>
@@ -6762,7 +6762,7 @@
       }).join("");
       box.innerHTML = `
         <div class="row-between">
-          <strong class="small">أجهزة المالك</strong>
+          <strong class="small">الأجهزة المسجّلة</strong>
           <span class="small muted">${trust.fresh ? toArabicDigits(devices.filter(d => knownTrusted(d.id)).length) + " معتمد" : "الحالة مش معروفة"}</span>
         </div>
         <p class="small muted" style="margin:0">${trust.fresh
@@ -6894,7 +6894,7 @@
         await renderOwnerDevices(pair);
       } catch (e) {
         const devBox = document.getElementById("push-devices-box");
-        if (devBox) devBox.textContent = "مش قدرنا نقرأ أجهزة المالك دلوقتي.";
+        if (devBox) devBox.textContent = "مش قدرنا نقرأ الأجهزة المسجّلة دلوقتي.";
       }
       const addInput = document.getElementById("push-add-key");
       const addBtn = document.getElementById("push-add-device");
