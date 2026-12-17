@@ -6042,6 +6042,7 @@
     const PUSH_KEY_ID = "owner_signing_key";
     const PUSH_DEVICES_COL = "pushDevices";
     const PUSH_EVENTS_COL = "pushEvents";
+    const PUSH_OWNER_KEYS_COL = "pushOwnerKeys";
     const PUSH_PRESENCE_KEY = "ospe_push_presence_v1";
 
     /* The home screen is redrawn often (cloud snapshots), so the opt-in button
@@ -6133,6 +6134,19 @@
       if (!json.endpoint || !keys.p256dh || !keys.auth) return false;
       const id = await pushSubDocId(json.endpoint);
       const now = Date.now();
+      /* the same device can hold one record: a new subscription replaces the
+         old one instead of piling up (the id is the endpoint hash) */
+      try {
+        const existing = await getDocs(cloudCol(PUSH_SUBS_COL));
+        const stale = [];
+        existing.forEach(d => {
+          const v = d.data() || {};
+          if (v.uid && v.uid === cloud.uid && d.id !== id) stale.push(d.id);
+        });
+        for (const oldId of stale) {
+          try { await deleteDoc(cloudDoc(PUSH_SUBS_COL, oldId)); } catch (e) {}
+        }
+      } catch (e) {}
       try {
         await setDoc(cloudDoc(PUSH_SUBS_COL, id), {
           endpoint: json.endpoint,
@@ -6322,6 +6336,52 @@
       return b64urlFromBytes(new Uint8Array(sig));
     }
 
+    async function pushKeyId(publicKeyB64) {
+      const digest = await crypto.subtle.digest("SHA-256", bytesFromB64url(publicKeyB64));
+      return b64urlFromBytes(new Uint8Array(digest)).slice(0, 16);
+    }
+
+    function approvalCanonical(rec) {
+      return "approve\n" + rec.publicKey + "\n" + rec.label + "\n" + rec.addedAt + "\n" + rec.id;
+    }
+
+    function revocationCanonical(rec) {
+      return "revoke\n" + rec.id + "\n" + rec.revokedAt;
+    }
+
+    /* This device's own row in the owner device list. */
+    async function ensureOwnerDeviceDoc(pair) {
+      if (!cloud.ready || !cloud.uid) return null;
+      const id = await pushKeyId(pair.publicKey);
+      const label = pushDeviceLabel();
+      const existing = await loadOwnerDevice(id);
+      if (existing) return existing;
+      const rec = { publicKey: pair.publicKey, label, addedAt: Date.now() };
+      try {
+        await setDoc(cloudDoc(PUSH_OWNER_KEYS_COL, id), rec, { merge: true });
+      } catch (e) {}
+      return { id, ...rec, approvedBy: "", approvalSig: "", revokedAt: 0 };
+    }
+
+    async function loadOwnerDevice(id) {
+      try {
+        const snap = await getDoc(cloudDoc(PUSH_OWNER_KEYS_COL, id));
+        if (!snap.exists()) return null;
+        return { id, ...(snap.data() || {}) };
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function listOwnerDevices() {
+      const out = [];
+      try {
+        const snap = await getDocs(cloudCol(PUSH_OWNER_KEYS_COL));
+        snap.forEach(d => out.push({ id: d.id, ...(d.data() || {}) }));
+      } catch (e) {}
+      return out.sort((a, b) => (Number(a.addedAt) || 0) - (Number(b.addedAt) || 0));
+    }
+
     async function queuePushMessage(user, text, target) {
       const clean = String(text || "").trim();
       if (!clean) {
@@ -6340,6 +6400,7 @@
       const createdAt = Date.now();
       const canonical = target + "\n" + clean + "\n" + createdAt;
       const sig = await signPushMessage(pair, canonical);
+      const keyId = await pushKeyId(pair.publicKey);
       const id = "q_" + createdAt.toString(36) + "_" + Math.random().toString(36).slice(2, 8);
       try {
         await setDoc(cloudDoc(PUSH_QUEUE_COL, id), {
@@ -6349,6 +6410,7 @@
           sig,
           status: "queued",
           by: normalizeName(user.name),
+          keyId: keyId,
           keyHint: pair.publicKey.slice(-10)
         });
         return true;
@@ -6370,15 +6432,23 @@
       } catch (e) {
         sub = null;
       }
+      const permission = ("Notification" in window) ? Notification.permission : "unsupported";
+      const subscribed = Boolean(sub) && permission === "granted";
       const status = {
         nameKey: normalizeName(user.name),
         name: user.name,
         platform: pushDeviceLabel(),
         installed: Boolean(pwa.installed),
-        permission: ("Notification" in window) ? Notification.permission : "unsupported",
-        subscribed: Boolean(sub),
+        permission: permission,
+        subscribed: subscribed,
         lastSeenAt: Date.now()
       };
+      /* a student who turned the permission off in the browser shows as stopped,
+         with the time it was noticed */
+      if (!subscribed && permission !== "granted") {
+        status.stoppedAt = Date.now();
+        status.stopReason = permission === "denied" ? "permission" : "no_subscription";
+      }
       const signature = [status.nameKey, status.installed, status.permission, status.subscribed, status.platform].join("|");
       let cached = null;
       try {
@@ -6422,11 +6492,16 @@
       devices.forEach(d => {
         const key = d.nameKey || "";
         if (!key) return;
-        const cur = byName.get(key) || { installed: false, subscribed: false, permission: "", lastSeenAt: 0 };
+        const cur = byName.get(key) || { installed: false, subscribed: false, permission: "", lastSeenAt: 0, stoppedAt: 0, stopReason: "" };
         cur.installed = cur.installed || Boolean(d.installed);
         cur.subscribed = cur.subscribed || Boolean(d.subscribed);
         cur.permission = cur.permission || d.permission || "";
         cur.lastSeenAt = Math.max(cur.lastSeenAt, Number(d.lastSeenAt) || 0);
+        const stoppedAt = Number(d.stoppedAt) || 0;
+        if (stoppedAt > Number(cur.stoppedAt || 0)) {
+          cur.stoppedAt = stoppedAt;
+          cur.stopReason = d.stopReason || "";
+        }
         byName.set(key, cur);
       });
 
@@ -6440,10 +6515,11 @@
         </div>`;
       const rows = students.map(u => {
         const st = byName.get(normalizeName(u.name)) || {};
-        const notes = st.subscribed ? "شغالة" : (st.permission === "denied" ? "مقفولة" : "لأ");
+        const stopped = !st.subscribed && Number(st.stoppedAt) > 0;
+        const notes = st.subscribed ? "شغالة" : (stopped ? "وقفت" : (st.permission === "denied" ? "مقفولة" : "لأ"));
         return `
           <div style="display:grid;grid-template-columns:1fr 58px 70px 88px;gap:4px;align-items:center;padding:5px 0;border-bottom:1px solid var(--border)">
-            <span class="small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(u.name)}</span>
+            <span class="small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(u.name)}${stopped ? `<span class="muted" style="font-size:0.66rem"> · وقفت ${escapeHtml(formatDateTime(Number(st.stoppedAt)))}</span>` : ""}</span>
             <span class="small mono" style="text-align:center;color:${st.installed ? "var(--accent)" : "var(--text-muted)"}">${st.installed ? "أيوه" : "لأ"}</span>
             <span class="small mono" style="text-align:center;color:${st.subscribed ? "var(--accent)" : "var(--text-muted)"}">${notes}</span>
             <span class="small mono muted" style="text-align:center">${st.lastSeenAt ? escapeHtml(formatDateTime(st.lastSeenAt)) : "—"}</span>
@@ -6469,7 +6545,9 @@
         return `
           <div class="lec-block" style="padding:10px 12px">
             <div class="small" style="font-weight:700">${escapeHtml(String(m.text || "").slice(0, 90))}</div>
-            <div class="small muted">${m.sentAt ? escapeHtml(formatDateTime(Number(m.sentAt))) : ""} · اتبعتت لـ ${toArabicDigits(Number(m.sent) || 0)}</div>
+            <div class="small muted">${m.sentAt ? escapeHtml(formatDateTime(Number(m.sentAt))) : ""} · اتبعتت لـ ${toArabicDigits(Number(m.sent) || 0)}${Number(m.retries) > 0 ? ` · محاولات إضافية ${toArabicDigits(Number(m.retries))}` : ""}</div>
+            ${Number(m.failed) > 0 ? `<div class="small" style="color:var(--danger)">فشلت لـ ${toArabicDigits(Number(m.failed))}${m.error ? " — " + escapeHtml(String(m.error).slice(0, 120)) : ""}</div>` : ""}
+            ${String(m.status || "") === "failed" ? `<div class="small" style="color:var(--danger);font-weight:700">الرسالة دي متفشلتش خالص — جرب تبعتها تاني</div>` : ""}
             <div class="small">وصلت: ${toArabicDigits(delivered.length)} <span class="muted">— ${namesOf(delivered)}</span></div>
             <div class="small">اتفتحت: ${toArabicDigits(opened.length)} <span class="muted">— ${namesOf(opened)}</span></div>
           </div>`;
@@ -6496,6 +6574,7 @@
             <p class="small muted" style="margin:0">ابعت تنبيه لطالب واحد أو للكل. الرسالة بتخرج من السيرفر كل ٥ دقايق تقريبًا، ومحدش غيرك يقدر يبعت لأن كل رسالة بتتوقّع بمفتاح جهازك.</p>
           </div>
           <div id="push-key-box" class="stack-sm"></div>
+          <div class="stack-sm" id="push-devices-box"></div>
           <div class="stack-sm">
             <label class="field-label" for="push-text">نص التنبيه</label>
             <textarea id="push-text" rows="3" placeholder="مثال: النتايج طلعت، افتحوا الرانك."></textarea>
@@ -6580,6 +6659,99 @@
       });
     }
 
+    async function renderOwnerDevices(pair) {
+      const box = document.getElementById("push-devices-box");
+      if (!box) return;
+      const myId = await pushKeyId(pair.publicKey);
+      const devices = await listOwnerDevices();
+      const mine = devices.find(d => d.id === myId);
+      const trusted = Boolean(mine && mine.approvalSig && !mine.revokedAt);
+      const rows = devices.map(d => {
+        const revoked = Number(d.revokedAt) > 0;
+        const approved = Boolean(d.approvalSig);
+        const state = revoked ? "ملغي" : (approved ? "معتمد" : "مستني تأكيد");
+        const color = revoked ? "var(--danger)" : (approved ? "var(--accent)" : "var(--warn)");
+        return `
+          <div class="row-between small" style="padding:6px 0;border-top:1px solid var(--border)">
+            <div style="min-width:0">
+              <div style="font-weight:700">${escapeHtml(d.label || "جهاز")}${d.id === myId ? " (الجهاز ده)" : ""}</div>
+              <div class="muted mono" style="font-size:0.68rem">${escapeHtml(d.id)} · ${d.addedAt ? escapeHtml(formatDateTime(Number(d.addedAt))) : ""}</div>
+            </div>
+            <div class="row" style="gap:6px">
+              <span class="small mono" style="color:${color}">${state}</span>
+              ${(!revoked && d.id !== myId) ? `<button class="btn btn-sm" type="button" data-revoke-device="${escapeHtml(d.id)}" style="color:var(--danger)">إلغاء</button>` : ""}
+            </div>
+          </div>`;
+      }).join("");
+      box.innerHTML = `
+        <div class="row-between">
+          <strong class="small">أجهزة المالك</strong>
+          <span class="small muted">${toArabicDigits(devices.filter(d => d.approvalSig && !Number(d.revokedAt)).length)} معتمد</span>
+        </div>
+        <p class="small muted" style="margin:0">كل جهاز ليه مفتاحه. الجهاز الجديد مش هيبعت غير لما تأكده من جهاز متعمد، والملغي بيقف على طول.</p>
+        ${rows || '<p class="small muted">لسه مفيش أجهزة مسجلة.</p>'}
+        ${trusted ? "" : `
+          <div class="stack-sm" style="border-top:1px solid var(--border);padding-top:8px">
+            <div class="small">الجهاز ده لسه مش متأكد. انسخ مفتاحه وحطه في جهاز تاني معتمد من خانة «ضيف جهاز».</div>
+            <div class="row-between" style="gap:8px">
+              <input id="push-my-key" type="text" readonly value="${escapeHtml(pair.publicKey)}" class="mono" style="font-size:0.68rem" />
+              <button class="btn btn-sm" type="button" id="push-copy-mykey">انسخ</button>
+            </div>
+          </div>`}
+      `;
+      const copyBtn = document.getElementById("push-copy-mykey");
+      if (copyBtn) {
+        copyBtn.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(pair.publicKey);
+            toast("اتنسخ — حطه في جهاز معتمد من «ضيف جهاز».");
+          } catch (e) {
+            toast("حدد النص وانسخه بإيدك.");
+          }
+        };
+      }
+      box.querySelectorAll("[data-revoke-device]").forEach(btn => {
+        btn.onclick = async () => {
+          const targetId = btn.getAttribute("data-revoke-device");
+          const rec = devices.find(d => d.id === targetId);
+          if (!rec) return;
+          btn.disabled = true;
+          try {
+            const revokedAt = Date.now();
+            const sig = await signPushMessage(pair, revocationCanonical({ id: targetId, revokedAt }));
+            await setDoc(cloudDoc(PUSH_OWNER_KEYS_COL, targetId), { revokedAt, revokedBy: myId, revokedSig: sig }, { merge: true });
+            toast("اتلغى الجهاز. مش هيقدر يبعت تاني.");
+            renderOwnerDevices(pair);
+          } catch (e) {
+            btn.disabled = false;
+            toast("مش قدرنا نلغي الجهاز. جرب تاني.");
+          }
+        };
+      });
+    }
+
+    async function approveOwnerDevice(pair, pastedKey) {
+      const key = String(pastedKey || "").trim();
+      if (!/^[A-Za-z0-9_-]{87}$/.test(key)) {
+        toast("المفتاح مش شكله صح — انسخه كامل من الجهاز التاني.");
+        return false;
+      }
+      const myId = await pushKeyId(pair.publicKey);
+      const id = await pushKeyId(key);
+      if (id === myId) {
+        toast("ده مفتاح الجهاز ده نفسه.");
+        return false;
+      }
+      const addedAt = Date.now();
+      const label = "جهاز مضاف";
+      const sig = await signPushMessage(pair, approvalCanonical({ publicKey: key, label, addedAt, id }));
+      await setDoc(cloudDoc(PUSH_OWNER_KEYS_COL, id), {
+        publicKey: key, label, addedAt, approvedBy: myId, approvalSig: sig
+      }, { merge: true });
+      toast("الجهاز اتأكد ✓");
+      return true;
+    }
+
     async function bindAdminPushEvents(user) {
       if (!isPrimaryUser(user)) return;
       const keyBox = document.getElementById("push-key-box");
@@ -6634,6 +6806,28 @@
       }
       renderPushSubsList(user);
       renderPushStatus();
+
+      try {
+        const pair = await ensurePushSigningKey();
+        await ensureOwnerDeviceDoc(pair);
+        await renderOwnerDevices(pair);
+      } catch (e) {
+        const devBox = document.getElementById("push-devices-box");
+        if (devBox) devBox.textContent = "مش قدرنا نقرأ أجهزة المالك دلوقتي.";
+      }
+      const addInput = document.getElementById("push-add-key");
+      const addBtn = document.getElementById("push-add-device");
+      if (addBtn) {
+        addBtn.onclick = async () => {
+          addBtn.disabled = true;
+          const ok = await approveOwnerDevice(pair, addInput ? addInput.value : "");
+          addBtn.disabled = false;
+          if (ok) {
+            if (addInput) addInput.value = "";
+            renderOwnerDevices(pair);
+          }
+        };
+      }
     }
 
     /* =========================================================================
