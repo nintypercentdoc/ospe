@@ -29,6 +29,12 @@ const SHELL_FILES = [
   "./icons/app-512.png",
   "./icons/app-maskable-192.png",
   "./icons/app-maskable-512.png",
+  /* the old file names are kept as copies of the new art: a device still
+     running an older worker asks for these and must not get a 404 */
+  "./icons/icon-192.png",
+  "./icons/icon-512.png",
+  "./icons/icon-maskable-192.png",
+  "./icons/icon-maskable-512.png",
   "./icons/apple-touch-icon-180.png",
   "./icons/favicon-32.png",
   "./icons/badge-96.png"
