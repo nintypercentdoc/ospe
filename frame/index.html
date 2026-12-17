@@ -1,0 +1,377 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#160b18" />
+<title>فريم دفعة 39 — The Last Thirties</title>
+<style>
+  :root{
+    --bg:#160b18; --panel:#221025; --line:#3b2142; --ink:#f5ecf7; --muted:#b9a4c0;
+    --gold:#d9b26c; --accent:#8b46a0;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
+    font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif}
+  body{min-height:100dvh;display:flex;flex-direction:column;align-items:center;
+    gap:12px;padding:14px 14px calc(22px + env(safe-area-inset-bottom))}
+  header{width:100%;max-width:520px;text-align:center;padding-top:4px}
+  h1{margin:0;font-size:20px;font-weight:800}
+  .sub{margin-top:3px;font-size:11px;letter-spacing:2px;color:var(--muted);text-transform:uppercase}
+
+  .stage{position:relative;width:100%;max-width:520px;aspect-ratio:1/1;border-radius:20px;
+    overflow:hidden;background:#0d060f;border:1px solid var(--line);touch-action:none;
+    box-shadow:0 10px 30px rgba(0,0,0,.45)}
+  canvas{display:block;width:100%;height:100%}
+  .hint{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:8px;text-align:center;padding:24px;pointer-events:none;color:#efe4f2}
+  .hint b{font-size:16px}
+  .hint span{font-size:12.5px;color:var(--muted);max-width:260px;line-height:1.6}
+  body.has-photo .hint{display:none}
+
+  .row{width:100%;max-width:520px;display:flex;gap:8px}
+  .row.wrap{flex-wrap:wrap}
+
+  .btn{flex:1;min-height:46px;display:flex;align-items:center;justify-content:center;gap:7px;
+    border-radius:14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);
+    font-size:14.5px;font-weight:700;font-family:inherit;cursor:pointer;padding:0 12px;
+    transition:transform .06s ease, background .15s ease}
+  .btn:active{transform:scale(.985)}
+  .btn.primary{background:linear-gradient(180deg,#9b51b3,#6f2d85);border-color:#a964c0}
+  .btn.gold{background:linear-gradient(180deg,#e2c07c,#c79a4e);border-color:#e8cc92;color:#2a1a06}
+  .btn:disabled{opacity:.4;cursor:default}
+  .btn.small{flex:0 0 auto;min-height:40px;font-size:13px;padding:0 12px;border-radius:12px}
+  .btn.ghost{background:transparent}
+  .btn input{display:none}
+
+  .panel{width:100%;max-width:520px;background:var(--panel);border:1px solid var(--line);
+    border-radius:16px;padding:12px;display:none;flex-direction:column;gap:10px}
+  body.has-photo .panel{display:flex}
+
+  .slider{display:flex;align-items:center;gap:10px}
+  .slider label{font-size:12.5px;color:var(--muted);min-width:44px}
+  input[type=range]{flex:1;-webkit-appearance:none;appearance:none;height:26px;background:transparent}
+  input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:#4a2b52}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:22px;border-radius:50%;
+    background:#e2c07c;border:2px solid #2a1a06;margin-top:-8px}
+  input[type=range]::-moz-range-track{height:6px;border-radius:3px;background:#4a2b52}
+  input[type=range]::-moz-range-thumb{width:22px;height:22px;border:none;border-radius:50%;background:#e2c07c}
+
+  .note{width:100%;max-width:520px;font-size:11.5px;color:#8f7c96;text-align:center;line-height:1.7}
+  .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);
+    background:#f5ecf7;color:#1b0f1d;font-size:13.5px;font-weight:700;padding:11px 18px;border-radius:999px;
+    opacity:0;pointer-events:none;transition:opacity .2s, transform .2s;z-index:9;max-width:88vw;text-align:center}
+  .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  footer{width:100%;max-width:520px;text-align:center;font-size:11.5px;color:#7d6b84;padding-top:2px}
+  footer a{color:#a98fb3}
+</style>
+</head>
+<body>
+<header>
+  <h1>فريم دفعة 39</h1>
+  <div class="sub">The Last Thirties · 2026</div>
+</header>
+
+<div class="stage" id="stage">
+  <canvas id="preview" aria-label="معاينة الفريم"></canvas>
+  <div class="hint" id="hint">
+    <b>اختار صورتك</b>
+    <span>من المعرض أو بالكاميرا، وبعدين حرّكها بصباعك وكبّرها براحتك.</span>
+  </div>
+</div>
+
+<div class="row">
+  <label class="btn primary">اختار صورة<input type="file" accept="image/*" id="file" /></label>
+  <label class="btn">الكاميرا<input type="file" accept="image/*" capture="user" id="cam" /></label>
+</div>
+
+<div class="panel">
+  <div class="slider">
+    <label for="zoom">تكبير</label>
+    <input id="zoom" type="range" min="100" max="400" value="100" />
+  </div>
+  <div class="row wrap" style="gap:8px">
+    <button class="btn small" id="rotL">لف شمال</button>
+    <button class="btn small" id="rotR">لف يمين</button>
+    <button class="btn small" id="flip">اعكس</button>
+    <button class="btn small" id="reset">رجّع زي الأول</button>
+    <button class="btn small ghost" id="toggleFrame">شيل الفريم</button>
+  </div>
+</div>
+
+<div class="row">
+  <button class="btn gold" id="download" disabled>نزّل الصورة</button>
+  <button class="btn" id="share" disabled>شارك</button>
+</div>
+
+<div class="note">
+  الصورة بتترسم على تليفونك وبس ومش بتترفع على أي سيرفر.<br>
+  الملف بينزل بدقة الفريم الأصلية 1920×1920 ومن غير أي علامة مائية.
+</div>
+
+<footer>من موقع <a href="../">الدفعة</a></footer>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+  var S = 1920;
+  var cv = document.getElementById('preview');
+  var ctx = cv.getContext('2d');
+  var frameImg = new Image();
+  var frameReady = false;
+  var photo = null, iw = 0, ih = 0;
+  var rot = 0, flip = 1, zoom = 1, dx = 0, dy = 0, showFrame = true;
+
+  var elZoom = document.getElementById('zoom');
+  var btnDownload = document.getElementById('download');
+  var btnShare = document.getElementById('share');
+  var btnToggle = document.getElementById('toggleFrame');
+  var toastEl = document.getElementById('toast');
+
+  frameImg.onload = function(){ frameReady = true; draw(); };
+  frameImg.onerror = function(){ toast('الفريم مش راضي يحمّل، جرّب تعمل تحديث للصفحة'); };
+  frameImg.src = 'frame.png';
+
+  function eff(){ return (rot % 180 === 0) ? {w:iw, h:ih} : {w:ih, h:iw}; }
+  function baseScale(){ var d = eff(); return Math.max(S/d.w, S/d.h); }
+  function scaleNow(){ return baseScale() * zoom; }
+
+  function clampOffsets(){
+    var d = eff(), sc = scaleNow();
+    var mx = Math.max(0, (d.w*sc - S)/2), my = Math.max(0, (d.h*sc - S)/2);
+    dx = Math.min(mx, Math.max(-mx, dx));
+    dy = Math.min(my, Math.max(-my, dy));
+  }
+
+  function paint(c, size, withFrame){
+    c.save();
+    c.clearRect(0, 0, size, size);
+    c.imageSmoothingEnabled = true;
+    c.imageSmoothingQuality = 'high';
+    var k = size / S;
+    if (photo){
+      c.save();
+      c.translate(size/2 + dx*k, size/2 + dy*k);
+      c.rotate(rot * Math.PI/180);
+      var sc = scaleNow() * k;
+      c.scale(flip * sc, sc);
+      c.drawImage(photo, -iw/2, -ih/2, iw, ih);
+      c.restore();
+    }
+    if (withFrame && frameReady) c.drawImage(frameImg, 0, 0, size, size);
+    c.restore();
+  }
+
+  function draw(){
+    var rect = cv.getBoundingClientRect();
+    var dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    var px = Math.max(1, Math.round(rect.width * dpr));
+    if (cv.width !== px){ cv.width = px; cv.height = px; }
+    paint(ctx, cv.width, showFrame);
+  }
+
+  function toast(msg){
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function(){ toastEl.classList.remove('show'); }, 2200);
+  }
+
+  function resetAll(){
+    rot = 0; flip = 1; zoom = 1; dx = 0; dy = 0;
+    elZoom.value = 100;
+    clampOffsets();
+  }
+
+  function setPhoto(src){
+    photo = src;
+    iw = src.width; ih = src.height;
+    resetAll();
+    document.body.classList.add('has-photo');
+    btnDownload.disabled = false;
+    btnShare.disabled = false;
+    draw();
+  }
+
+  function loadFile(file){
+    if (!file) return;
+    if (!/^image\//.test(file.type)){ toast('الملف ده مش صورة'); return; }
+    if (window.createImageBitmap){
+      createImageBitmap(file, {imageOrientation:'from-image'}).then(setPhoto).catch(function(){ viaImg(file); });
+    } else {
+      viaImg(file);
+    }
+  }
+
+  function viaImg(file){
+    var url = URL.createObjectURL(file);
+    var im = new Image();
+    im.onload = function(){ setPhoto(im); setTimeout(function(){ URL.revokeObjectURL(url); }, 4000); };
+    im.onerror = function(){ URL.revokeObjectURL(url); toast('الصورة مش راضية تفتح، جرّب صورة تانية'); };
+    im.src = url;
+  }
+
+  function renderFull(){
+    var c = document.createElement('canvas');
+    c.width = S; c.height = S;
+    paint(c.getContext('2d'), S, true);
+    return c;
+  }
+
+  function fileName(){
+    var d = new Date();
+    function p(n){ return (n<10?'0':'')+n; }
+    return 'batch-39-frame-' + d.getFullYear() + p(d.getMonth()+1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes()) + '.png';
+  }
+
+  function download(){
+    if (!photo) return;
+    var name = fileName();
+    renderFull().toBlob(function(blob){
+      if (!blob){ toast('حصلت مشكلة في التصدير، جرّب تاني'); return; }
+      var url = URL.createObjectURL(blob);
+      var a = document.createElement('a');
+      a.href = url; a.download = name; a.rel = 'noopener';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(function(){ URL.revokeObjectURL(url); }, 30000);
+      toast('اتنزلت في الصور');
+    }, 'image/png');
+  }
+
+  function share(){
+    if (!photo) return;
+    renderFull().toBlob(function(blob){
+      if (!blob){ toast('حصلت مشكلة في التصدير، جرّب تاني'); return; }
+      var f = new File([blob], fileName(), {type:'image/png'});
+      if (navigator.canShare && navigator.canShare({files:[f]})){
+        navigator.share({files:[f], title:'فريم دفعة 39'}).catch(function(){});
+      } else {
+        toast('المشاركة مش متاحة هنا، نزّل الصورة وابعتها');
+      }
+    }, 'image/png');
+  }
+
+  /* ---- interactions ---- */
+  var pointers = new Map();
+  var gesture = null;
+
+  function dist(a,b){ var x=a.x-b.x, y=a.y-b.y; return Math.hypot(x,y) || 1; }
+
+  cv.addEventListener('pointerdown', function(e){
+    if (!photo) return;
+    e.preventDefault();
+    cv.setPointerCapture(e.pointerId);
+    pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    if (pointers.size === 2){
+      var v = Array.from(pointers.values());
+      gesture = {type:'pinch', d:dist(v[0],v[1]), zoom:zoom};
+    } else if (pointers.size === 1){
+      gesture = {type:'drag', x:e.clientX, y:e.clientY, dx:dx, dy:dy};
+    }
+  });
+
+  cv.addEventListener('pointermove', function(e){
+    if (!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    var rect = cv.getBoundingClientRect();
+    var k = S / rect.width;
+    if (pointers.size >= 2 && gesture && gesture.type === 'pinch'){
+      var v = Array.from(pointers.values());
+      zoom = Math.min(4, Math.max(1, gesture.zoom * (dist(v[0],v[1]) / gesture.d)));
+      elZoom.value = Math.round(zoom*100);
+    } else if (gesture && gesture.type === 'drag'){
+      dx = gesture.dx + (e.clientX - gesture.x) * k;
+      dy = gesture.dy + (e.clientY - gesture.y) * k;
+    }
+    clampOffsets();
+    draw();
+  });
+
+  function endPointer(e){
+    pointers.delete(e.pointerId);
+    if (pointers.size === 1){
+      var v = Array.from(pointers.values())[0];
+      gesture = {type:'drag', x:v.x, y:v.y, dx:dx, dy:dy};
+    } else if (pointers.size === 0){
+      gesture = null;
+    }
+  }
+  cv.addEventListener('pointerup', endPointer);
+  cv.addEventListener('pointercancel', endPointer);
+  cv.addEventListener('pointerleave', function(e){ if (pointers.has(e.pointerId)) endPointer(e); });
+
+  cv.addEventListener('wheel', function(e){
+    if (!photo) return;
+    e.preventDefault();
+    zoom = Math.min(4, Math.max(1, zoom * (e.deltaY < 0 ? 1.08 : 1/1.08)));
+    elZoom.value = Math.round(zoom*100);
+    clampOffsets(); draw();
+  }, {passive:false});
+
+  elZoom.addEventListener('input', function(){
+    zoom = Math.max(1, Math.min(4, Number(elZoom.value)/100));
+    clampOffsets(); draw();
+  });
+
+  document.getElementById('rotR').addEventListener('click', function(){
+    rot = (rot + 90) % 360; clampOffsets(); draw();
+  });
+  document.getElementById('rotL').addEventListener('click', function(){
+    rot = (rot + 270) % 360; clampOffsets(); draw();
+  });
+  document.getElementById('flip').addEventListener('click', function(){
+    flip = -flip; draw();
+  });
+  document.getElementById('reset').addEventListener('click', function(){
+    resetAll(); draw();
+  });
+  btnToggle.addEventListener('click', function(){
+    showFrame = !showFrame;
+    btnToggle.textContent = showFrame ? 'شيل الفريم' : 'رجّع الفريم';
+    draw();
+  });
+
+  document.getElementById('file').addEventListener('change', function(e){
+    loadFile(e.target.files && e.target.files[0]);
+    e.target.value = '';
+  });
+  document.getElementById('cam').addEventListener('change', function(e){
+    loadFile(e.target.files && e.target.files[0]);
+    e.target.value = '';
+  });
+
+  /* drag and drop + paste */
+  ['dragover','drop'].forEach(function(ev){
+    document.addEventListener(ev, function(e){ e.preventDefault(); });
+  });
+  document.addEventListener('drop', function(e){
+    if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]);
+  });
+  document.addEventListener('paste', function(e){
+    var items = e.clipboardData && e.clipboardData.files;
+    if (items && items[0]) loadFile(items[0]);
+  });
+
+  btnDownload.addEventListener('click', download);
+  btnShare.addEventListener('click', share);
+
+  /* small public hook so the page can be checked end to end (export at full size) */
+  window.FrameTool = {
+    render: function(){ return renderFull(); },
+    renderDataURL: function(){ return renderFull().toDataURL('image/png'); },
+    state: function(){ return {loaded: !!photo, w: iw, h: ih, rot: rot, flip: flip, zoom: zoom, dx: dx, dy: dy, frame: showFrame && frameReady}; }
+  };
+
+  window.addEventListener('resize', function(){ draw(); });
+  window.addEventListener('orientationchange', function(){ setTimeout(draw, 250); });
+
+  /* redraw once the stage has its real size */
+  if (window.ResizeObserver){
+    new ResizeObserver(function(){ draw(); }).observe(document.getElementById('stage'));
+  }
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>
