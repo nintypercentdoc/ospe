@@ -2246,6 +2246,7 @@
       rankPool: "",
       studySearch: "",
       revealIndex: 0,
+      navOpen: false,
       timerExpanded: false,
       adminTab: "names",
       adminSearch: "",
@@ -3472,6 +3473,7 @@
       const startRevealBtn = document.getElementById("start-reveal");
       if (startRevealBtn) startRevealBtn.onclick = () => {
         ui.revealIndex = 0;
+        ui.navOpen = false;
         ui.screen = "reveal";
         render();
       };
@@ -3498,6 +3500,35 @@
       };
     }
 
+    /* One navigator for every screen that pages through questions. stateOf
+       returns "correct", "wrong" or "" for a question; screens with nothing to
+       mark pass null and every number takes the theme's neutral surface. */
+    function renderQnavPanel(total, current, stateOf) {
+      const cells = [];
+      for (let i = 0; i < total; i++) {
+        const st = stateOf ? stateOf(i) : "";
+        cells.push(`<button type="button" class="qnav-num${st ? " " + st : ""}${i === current ? " current" : ""}" data-qnav="${i}">${toArabicDigits(i + 1)}</button>`);
+      }
+      return `
+        <div class="card stack-sm">
+          <div class="row-between">
+            <strong class="small">كل الأسئلة</strong>
+            <span class="small muted">دوس على رقم تروح له</span>
+          </div>
+          <div class="qnav-grid">${cells.join("")}</div>
+        </div>`;
+    }
+
+    /* the counter in the top bar, tappable, with the number kept visible on
+       phones where .tb-label is hidden */
+    function renderQnavCounter(current, total) {
+      return `
+        <button class="tb" id="quiz-nav-toggle" type="button" aria-label="كل الأسئلة">
+          <span class="tb-ic">☰</span>
+          <span class="topbar-note" style="color:var(--text);font-weight:700">${toArabicDigits(current)} / ${toArabicDigits(total)}</span>
+        </button>`;
+    }
+
     /* --- 10.3.6 بصمجة: the same questions with the answer already shown --- */
     function renderRevealScreen(user) {
       const pool = poolOf(activePool());
@@ -3521,7 +3552,7 @@
       return `
         <div class="topbar">
           <div class="topbar-start"></div>
-          <div class="topbar-mid"><span class="topbar-note">${toArabicDigits(idx + 1)} من ${toArabicDigits(pool.length)}</span></div>
+          <div class="topbar-mid">${renderQnavCounter(idx + 1, pool.length)}</div>
           <div class="topbar-end">
             ${renderThemeToggleBtn()}
             <button class="tb" id="reveal-back"><span class="tb-ic">←</span><span class="tb-label">رجوع</span></button>
@@ -3531,6 +3562,8 @@
         <div class="progress-track">
           <div class="progress-fill" style="width:${pct}%"></div>
         </div>
+
+        ${ui.navOpen ? renderQnavPanel(pool.length, idx, null) : ""}
 
         <div class="card stack q-card">
           <div class="row-between q-meta" style="gap:8px;align-items:flex-start">
@@ -3566,7 +3599,18 @@
 
     function bindRevealEvents() {
       const back = document.getElementById("reveal-back");
-      if (back) back.onclick = () => { ui.screen = "welcome"; render(); };
+      if (back) back.onclick = () => { ui.navOpen = false; ui.screen = "welcome"; render(); };
+      const navToggle = document.getElementById("quiz-nav-toggle");
+      if (navToggle) navToggle.onclick = () => { ui.navOpen = !ui.navOpen; render(); };
+      document.querySelectorAll("[data-qnav]").forEach(btn => {
+        btn.onclick = () => {
+          const pool = poolOf(activePool());
+          const target = Math.min(Math.max(Number(btn.getAttribute("data-qnav")) || 0, 0), pool.length - 1);
+          ui.revealIndex = target;
+          ui.navOpen = false;
+          render();
+        };
+      });
       const prev = document.getElementById("reveal-prev");
       if (prev) prev.onclick = () => { ui.revealIndex = Math.max(0, ui.revealIndex - 1); render(); };
       const next = document.getElementById("reveal-next");
@@ -3589,13 +3633,7 @@
           <div class="topbar-start">
             <span class="tb tb-accent tb-stat">صح ${toArabicDigits(qz.correctCount)}</span>
           </div>
-          <div class="topbar-mid">
-            <button class="tb" id="quiz-nav-toggle" type="button" aria-label="كل الأسئلة">
-              <span class="tb-ic">☰</span>
-              <!-- not .tb-label: that class is hidden on phones, and the number is the point -->
-              <span class="topbar-note" style="color:var(--text);font-weight:700">${toArabicDigits(idx + 1)} / ${toArabicDigits(total)}</span>
-            </button>
-          </div>
+          <div class="topbar-mid">${renderQnavCounter(idx + 1, total)}</div>
           <div class="topbar-end">
             ${renderThemeToggleBtn()}
             <button class="tb" id="quit-quiz" aria-label="إنهاء الكويز"><span class="tb-ic">✕</span><span class="tb-label">خروج</span></button>
@@ -3606,20 +3644,10 @@
           <div class="progress-fill" style="width:${pct}%"></div>
         </div>
 
-        ${ui.navOpen ? `
-        <div class="card stack-sm">
-          <div class="row-between">
-            <strong class="small">كل الأسئلة</strong>
-            <span class="small muted">دوس على رقم تروح له</span>
-          </div>
-          <div class="qnav-grid">
-            ${qz.questions.map((q, qi) => {
-              const r = qz.results ? qz.results[qi] : null;
-              const cls = r ? (r.isCorrect ? " correct" : " wrong") : "";
-              return `<button type="button" class="qnav-num${cls}${qi === idx ? " current" : ""}" data-qnav="${qi}">${toArabicDigits(qi + 1)}</button>`;
-            }).join("")}
-          </div>
-        </div>` : ""}
+        ${ui.navOpen ? renderQnavPanel(total, idx, qi => {
+          const r = qz.results ? qz.results[qi] : null;
+          return r ? (r.isCorrect ? "correct" : "wrong") : "";
+        }) : ""}
 
         ${hasRealItemImage(current.item) ? `
         <div class="lesion-frame">
