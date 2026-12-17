@@ -1,0 +1,40 @@
+name: Push sender
+
+# Delivers the notifications the owner queues from the site's admin panel.
+# Runs every 5 minutes and can be started by hand from the Actions tab.
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: push-sender
+  cancel-in-progress: false
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install the sender
+        working-directory: tools/push-sender
+        run: npm install --no-audit --no-fund
+
+      - name: Send queued notifications
+        working-directory: tools/push-sender
+        env:
+          # public half of the VAPID pair, the same value the page ships with
+          VAPID_PUBLIC_KEY: "BB6Qs6x0bg-ReCdqX6druYJ-sBfNFxds2Uxg-3utS6c0mbA2xytUCkZ6hbYdoxIzp-GPrjo4EnBCaH8B8QzvdLo"
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          # the owner's signing key, enrolled once from his device
+          OWNER_PUBLIC_KEY: ${{ vars.OWNER_PUBLIC_KEY }}
+        run: node send.js

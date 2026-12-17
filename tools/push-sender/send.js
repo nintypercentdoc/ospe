@@ -39,7 +39,12 @@ function num(field) {
   return 0;
 }
 
+const RETRY_ATTEMPTS = Number(process.env.RETRY_ATTEMPTS || 3);
+const RETRY_BASE_MS = Number(process.env.RETRY_BASE_MS || 500);
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
 async function anonSignIn() {
+  if (process.env.FB_ID_TOKEN) return process.env.FB_ID_TOKEN.trim();
   const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${API_KEY}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -59,7 +64,7 @@ async function listDocs(col, token, pageSize = 300) {
     if (!res.ok) throw new Error(`listing ${col} failed: ${res.status} ${(await res.text()).slice(0, 200)}`);
     const data = await res.json();
     for (const doc of data.documents || []) {
-      out.push({ id: doc.name.split("/").pop(), fields: doc.fields || {} });
+      out.push({ id: doc.name.split("/").pop(), fields: doc.fields || {}, updateTime: doc.updateTime || "" });
     }
     pageToken = data.nextPageToken || "";
   } while (pageToken && out.length < 5000);
@@ -88,14 +93,90 @@ async function commitUpdate(col, id, fields, token) {
   return res.ok;
 }
 
-async function markSent(id, token, sent, failed) {
-  const fields = {
-    status: { stringValue: "sent" },
-    sentAt: { integerValue: String(Date.now()) },
-    sent: { integerValue: String(sent) },
-    failed: { integerValue: String(failed) }
+function docName(col, id) {
+  return `projects/${PROJECT}/databases/(default)/documents/artifacts/${APP_ID}/public/data/${col}/${id}`;
+}
+
+/* Claim a message before sending it. The write is conditional on the document
+   version we just read, so if another run claimed it first this fails with 409
+   and we skip it. That is what keeps two overlapping runs from double-sending. */
+async function claimItem(doc, token, runId) {
+  const body = {
+    writes: [{
+      update: {
+        name: docName("pushQueue", doc.id),
+        fields: {
+          status: { stringValue: "sending" },
+          claimedAt: { integerValue: String(Date.now()) },
+          claimer: { stringValue: runId }
+        }
+      },
+      updateMask: { fieldPaths: ["status", "claimedAt", "claimer"] },
+      currentDocument: { updateTime: doc.updateTime }
+    }]
   };
+  const res = await fetch(`https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents:commit`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body)
+  });
+  if (res.ok) return true;
+  const text = await res.text();
+  if (res.status === 409 || res.status === 400) {
+    log(`could not claim ${doc.id} (another run has it): ${res.status}`);
+  } else {
+    log(`could not claim ${doc.id}: ${res.status} ${text.slice(0, 160)}`);
+  }
+  return false;
+}
+
+async function markSent(id, token, result) {
+  const fields = {
+    status: { stringValue: result.status },
+    sentAt: { integerValue: String(Date.now()) },
+    sent: { integerValue: String(result.sent) },
+    failed: { integerValue: String(result.failed) },
+    retries: { integerValue: String(result.retries) }
+  };
+  if (result.error) fields.error = { stringValue: result.error.slice(0, 500) };
   await commitUpdate("pushQueue", id, fields, token);
+}
+
+/* A subscription the push service says is gone: keep the device row, mark it
+   stopped with the time, then drop the subscription itself. */
+async function markSubStopped(sub, token, reason) {
+  if (sub.uid) {
+    await commitUpdate("pushDevices", sub.uid, {
+      subscribed: { booleanValue: false },
+      stoppedAt: { integerValue: String(Date.now()) },
+      stopReason: { stringValue: reason }
+    }, token);
+  }
+  await deleteDoc("pushSubs", sub.id, token);
+}
+
+/* One subscription, up to three attempts with a growing gap. 404/410 means the
+   subscription is gone and is never retried. */
+async function sendOne(sub, payload) {
+  let last = null;
+  for (let attempt = 1; attempt <= RETRY_ATTEMPTS; attempt++) {
+    try {
+      await webpush.sendNotification(
+        { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
+        payload,
+        { TTL: 60 * 60 * 24 }
+      );
+      return { ok: true, attempts: attempt };
+    } catch (err) {
+      const status = err && err.statusCode;
+      if (status === 404 || status === 410) return { ok: false, dead: true, status };
+      last = err;
+      if (attempt < RETRY_ATTEMPTS) await sleep(RETRY_BASE_MS * attempt);
+    }
+  }
+  const status = last && last.statusCode;
+  const body = last && (last.body || last.message);
+  return { ok: false, status, reason: body ? String(body).slice(0, 160) : "unknown error" };
 }
 
 /* One small receipt per (message, device) so the owner's table can tell what the
@@ -109,6 +190,93 @@ async function markEvent(msgId, sub, token) {
     sentAt: { integerValue: String(Date.now()) }
   };
   await commitUpdate("pushEvents", msgId + "__" + sub.id, fields, token);
+}
+
+/* ---------- owner device keys ----------
+ * The first device is the root: its public key is the OWNER_PUBLIC_KEY repo
+ * variable, enrolled once by hand. Every other device key must carry an
+ * approval signed by a key that is already trusted, so the set grows only from
+ * a device the owner already trusts. Revocations are signed the same way, and
+ * a revoked key takes the keys it approved with it.
+ */
+function keyIdOf(publicKeyB64) {
+  return crypto.createHash("sha256").update(Buffer.from(publicKeyB64, "base64url")).digest("base64url").slice(0, 16);
+}
+
+function verifyWith(publicKeyB64, canonical, sigB64) {
+  try {
+    return crypto.verify(
+      "sha256",
+      Buffer.from(canonical, "utf8"),
+      { key: ownerKeyObject(publicKeyB64), dsaEncoding: "ieee-p1363" },
+      Buffer.from(sigB64, "base64url")
+    );
+  } catch (err) {
+    return false;
+  }
+}
+
+function approvalCanonical(rec) {
+  return `approve\n${rec.publicKey}\n${rec.label}\n${rec.addedAt}\n${rec.id}`;
+}
+
+function revocationCanonical(rec) {
+  return `revoke\n${rec.id}\n${rec.revokedAt}`;
+}
+
+async function loadOwnerKeys(token) {
+  const docs = await listDocs("pushOwnerKeys", token);
+  return docs.map((doc) => ({
+    id: doc.id,
+    publicKey: str(doc.fields.publicKey),
+    label: str(doc.fields.label),
+    addedAt: num(doc.fields.addedAt),
+    approvedBy: str(doc.fields.approvedBy),
+    approvalSig: str(doc.fields.approvalSig),
+    revokedAt: num(doc.fields.revokedAt),
+    revokedBy: str(doc.fields.revokedBy),
+    revokedSig: str(doc.fields.revokedSig)
+  })).filter((rec) => rec.publicKey);
+}
+
+/* ids that may send: root plus every approved device that is not revoked */
+function trustedKeyIds(rootPublicKey, records) {
+  const rootId = keyIdOf(rootPublicKey);
+  let valid = new Map([[rootId, rootPublicKey]]);
+  let revoked = new Set();
+
+  for (let pass = 0; pass < 5; pass++) {
+    /* grow the trusted set from the root */
+    let grew = true;
+    while (grew) {
+      grew = false;
+      for (const rec of records) {
+        if (valid.has(rec.id) || revoked.has(rec.id)) continue;
+        if (!rec.approvedBy || !rec.approvalSig) continue;
+        const approver = valid.get(rec.approvedBy);
+        if (!approver) continue;
+        if (!verifyWith(approver, approvalCanonical(rec), rec.approvalSig)) continue;
+        valid.set(rec.id, rec.publicKey);
+        grew = true;
+      }
+    }
+    /* revocations, signed by a trusted device or by the key itself */
+    let revokedNow = false;
+    for (const rec of records) {
+      if (!rec.revokedAt || revoked.has(rec.id)) continue;
+      const signer = valid.get(rec.revokedBy) || (rec.revokedBy === rec.id ? rec.publicKey : null);
+      if (!signer) continue;
+      if (!verifyWith(signer, revocationCanonical(rec), rec.revokedSig)) continue;
+      revoked.add(rec.id);
+      revokedNow = true;
+    }
+    if (!revokedNow) break;
+    /* a revoked key must not keep the keys it approved: rebuild without it */
+    valid = new Map([[rootId, rootPublicKey]]);
+    for (const id of revoked) valid.delete(id);
+  }
+  for (const id of revoked) valid.delete(id);
+  return { valid, revoked };
 }
 
 function ownerKeyObject(b64urlKey) {
@@ -127,16 +295,11 @@ function ownerKeyObject(b64urlKey) {
   });
 }
 
-function signatureIsValid(item, keyObject) {
+function signatureIsValid(item, publicKeyB64) {
   if (!item.sig) return false;
   const canonical = `${item.target}\n${item.text}\n${item.createdAt}`;
   try {
-    return crypto.verify(
-      "sha256",
-      Buffer.from(canonical, "utf8"),
-      { key: keyObject, dsaEncoding: "ieee-p1363" },
-      Buffer.from(item.sig, "base64url")
-    );
+    return verifyWith(publicKeyB64, canonical, item.sig);
   } catch (err) {
     return false;
   }
@@ -155,8 +318,15 @@ async function main() {
   webpush.setVapidDetails("mailto:agent@instinct.com", VAPID_PUBLIC, VAPID_PRIVATE);
 
   const token = await anonSignIn();
+  const runId = `${process.env.GITHUB_RUN_ID || "local"}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const queue = await listDocs("pushQueue", token);
-  const pending = queue.filter((doc) => str(doc.fields.status) !== "sent");
+  const STALE_CLAIM_MS = Number(process.env.STALE_CLAIM_MS || 10 * 60 * 1000);
+  const pending = queue.filter((doc) => {
+    const status = str(doc.fields.status);
+    if (status === "sent" || status === "failed") return false; /* terminal: never sent twice */
+    if (status === "sending") return Date.now() - num(doc.fields.claimedAt) > STALE_CLAIM_MS;
+    return true;
+  });
   log(`queue: ${queue.length} items, ${pending.length} pending`);
   if (!pending.length) return;
 
@@ -172,7 +342,22 @@ async function main() {
       auth: str(doc.fields.auth)
     }))
     .filter((sub) => sub.endpoint && sub.p256dh && sub.auth);
-  log(`subscriptions: ${subs.length}`);
+  /* one delivery per endpoint: the same device can end up with two records
+     (browser tab and installed app), and it must still get the message once */
+  const seenEndpoints = new Set();
+  const uniqueSubs = subs.filter((sub) => {
+    if (seenEndpoints.has(sub.endpoint)) {
+      log(`skipping ${sub.id}: same endpoint as another record`);
+      return false;
+    }
+    seenEndpoints.add(sub.endpoint);
+    return true;
+  });
+  log(`subscriptions: ${subs.length} (${uniqueSubs.length} unique endpoints)`);
+
+  const ownerKeys = await loadOwnerKeys(token);
+  const trusted = trustedKeyIds(OWNER_PUBLIC_KEY, ownerKeys);
+  log(`owner devices: ${trusted.valid.size} trusted, ${trusted.revoked.size} revoked`);
 
   const dead = new Set();
 
@@ -181,18 +366,22 @@ async function main() {
       text: str(doc.fields.text),
       target: str(doc.fields.target) || "all",
       createdAt: num(doc.fields.createdAt),
-      sig: str(doc.fields.sig)
+      sig: str(doc.fields.sig),
+      keyId: str(doc.fields.keyId)
     };
 
-    if (!item.text || !item.createdAt || !signatureIsValid(item, keyObject)) {
-      log(`dropping queue item ${doc.id}: not signed by the owner's key`);
+    const signerKey = item.keyId ? trusted.valid.get(item.keyId) : null;
+    if (!item.text || !item.createdAt || !signerKey || !signatureIsValid(item, signerKey)) {
+      log(`dropping queue item ${doc.id}: not signed by a trusted owner device`);
       if (!DRY_RUN) await deleteDoc("pushQueue", doc.id, token);
       continue;
     }
 
+    if (!DRY_RUN && !(await claimItem(doc, token, runId))) continue;
+
     const targets = item.target === "all"
-      ? subs.filter((sub) => !dead.has(sub.id))
-      : subs.filter((sub) => sub.nameKey === item.target && !dead.has(sub.id));
+      ? uniqueSubs.filter((sub) => !dead.has(sub.id))
+      : uniqueSubs.filter((sub) => sub.nameKey === item.target && !dead.has(sub.id));
 
     log(`sending ${doc.id} to ${targets.length} subscription(s), target=${item.target}`);
     const payload = (sub) => JSON.stringify({
@@ -207,35 +396,37 @@ async function main() {
     });
     let sent = 0;
     let failed = 0;
+    let retries = 0;
+    const failures = [];
 
     for (const sub of targets) {
       if (DRY_RUN) {
         sent += 1;
         continue;
       }
-      try {
-        await webpush.sendNotification(
-          { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
-          payload(sub),
-          { TTL: 60 * 60 * 24 }
-        );
+      const result = await sendOne(sub, payload(sub));
+      if (result.ok) {
         sent += 1;
+        retries += result.attempts - 1;
         await markEvent(doc.id, sub, token);
-      } catch (err) {
-        const status = err && err.statusCode;
-        if (status === 404 || status === 410) {
-          log(`subscription ${sub.id} (${sub.name}) is gone; removing it`);
-          dead.add(sub.id);
-          await deleteDoc("pushSubs", sub.id, token);
-        } else {
-          failed += 1;
-          log(`send to ${sub.id} failed: ${status || ""} ${(err && err.body ? err.body : String(err)).slice(0, 160)}`);
-        }
+      } else if (result.dead) {
+        log(`subscription ${sub.id} (${sub.name}) is gone; marking the device stopped and removing it`);
+        dead.add(sub.id);
+        failures.push(`${sub.name || sub.id}: subscription gone`);
+        await markSubStopped(sub, token, "gone");
+      } else {
+        failed += 1;
+        retries += RETRY_ATTEMPTS - 1;
+        failures.push(`${sub.name || sub.id}: ${result.reason}`);
+        log(`send to ${sub.id} failed after ${RETRY_ATTEMPTS} attempts: ${result.status || ""} ${result.reason}`);
       }
     }
 
-    log(`item ${doc.id}: sent ${sent}, failed ${failed}`);
-    if (!DRY_RUN) await markSent(doc.id, token, sent, failed);
+    /* nothing delivered means the message failed, whatever the reason */
+    const status = sent > 0 ? "sent" : "failed";
+    const reason = failures.length ? failures.join(" | ") : (targets.length === 0 ? "no subscriptions matched" : "");
+    log(`item ${doc.id}: ${status} — sent ${sent}, failed ${failed}, extra attempts ${retries}`);
+    if (!DRY_RUN) await markSent(doc.id, token, { status, sent, failed, retries, error: reason });
   }
 
   if (dead.size) log(`removed ${dead.size} dead subscription(s)`);
