@@ -6261,11 +6261,14 @@
          it, without asking for permission again */
       if (Notification.permission === "granted" && !pushAutoTried) {
         pushAutoTried = true;
-        const res = await enablePushFor(user, null);
-        const fresh = res.ok ? await currentPushSubscription() : null;
+        await enablePushFor(user, null);
+        /* the subscription is the fact that matters here; the save is retried
+           on every redraw, so a slow first sign-in cannot leave the row wrong */
+        const fresh = await currentPushSubscription();
         if (fresh) {
-          toast("التنبيهات اشتغلت على الجهاز ده ✓");
+          savePushSubscription(user, fresh).catch(() => {});
           reportDeviceStatus(user, true).catch(() => {});
+          toast("التنبيهات اشتغلت على الجهاز ده ✓");
           show("شغالة ✓", "هيوصلك تنبيه على الجهاز ده لما المالك يبعت حاجة.", null);
           return;
         }
