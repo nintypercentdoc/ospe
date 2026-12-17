@@ -2644,7 +2644,7 @@
 
       if (!pool.length) {
         toast(unlockedItems.length === 0
-          ? "مفيش أسئلة في الموقع لسه — البنك بيتحمّل من ملف questions.json."
+          ? "مفيش أسئلة في الموقع لسه — ارفع ملف الأسئلة من الإعدادات."
           : "مفيش أسئلة في الجزء ده.");
         return;
       }
@@ -4627,10 +4627,10 @@
       return `
         <div class="card stack">
           <div class="stack-sm" style="background:var(--surface-2);border:1px solid var(--border-strong);padding:12px;border-radius:10px">
-            <strong>${bankFromCloud ? "البنك شغال من النسخة المحفوظة" : "البنك بييجي من ملف questions.json في الريبو"}</strong>
+            <strong>${bankFromCloud ? "البنك شغال من النسخة المحفوظة" : "مفيش بنك محفوظ دلوقتي"}</strong>
             <p class="small muted" style="margin:0">${bankFromCloud
               ? `النسخة المحفوظة فيها ${toArabicDigits(unlockedItems.length)} سؤال، وآخر تعديل ${bankMeta.updatedAt ? formatDateTime(bankMeta.updatedAt) : "غير معروف"}. أي تعديل من التاب ده بيتحفظ ويوصل لكل الطلبة مع أول تحديث للصفحة عندهم.`
-              : `${bankFromFile ? `اتحمّل ${toArabicDigits(unlockedItems.length)} سؤال من الملف.` : `الملف مش بيتحمّل (${escapeHtml(bankError || "خطأ")}) — الموقع شغال على نسخة محفوظة في المتصفح.`} مفيش نسخة محفوظة في السحابة لسه، فأول تعديل من أدمن هيبدأ يحفظها.`}</p>
+              : `${bankFromFile ? `اتحمّل ${toArabicDigits(unlockedItems.length)} سؤال من الملف.` : `مفيش ملف بنك في الريبو ومفيش نسخة محفوظة في السحابة — ارفع ملف الأسئلة من التاب ده، وأول حفظ هيوصّله لكل الطلبة.`}`}</p>
           </div>
           <div class="stack-sm" style="background:var(--accent-dim);border:1px solid var(--accent);padding:12px;border-radius:10px">
             <strong>استخراج صور ملف الـ PDF تلقائياً (revision_2024 handout 1.pdf)</strong>
@@ -4887,7 +4887,7 @@
             <div class="small muted">
               ${bankFromCloud
                 ? `البنك شغال من النسخة المحفوظة (${toArabicDigits(bankMeta.totalItems || unlockedItems.length)} سؤال) — آخر تعديل: ${bankMeta.updatedAt ? formatDateTime(bankMeta.updatedAt) : "غير معروف"}.`
-                : `البنك شغال من ملف questions.json (${toArabicDigits(unlockedItems.length)} سؤال) — مفيش نسخة محفوظة بعد.`}
+                : `مفيش نسخة محفوظة في السحابة بعد — البنك بيتحمّل من الملف اللي بترفعه (${toArabicDigits(unlockedItems.length)} سؤال محفوظ في المتصفح).`}
             </div>
             ${isPrimaryUser(user) ? `<button class="btn btn-sm" id="restore-bank-btn" style="border-color:var(--warn);color:var(--warn)">استرجاع البنك من الملف</button>` : ""}
           </div>
