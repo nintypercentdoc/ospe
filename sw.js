@@ -14,7 +14,7 @@
  *
  * Bump VERSION when the shell files change; old caches are dropped on activate.
  */
-const VERSION = "v3";
+const VERSION = "v4";
 const SHELL_CACHE = "ospe-shell-" + VERSION;
 const BANK_CACHE = "ospe-bank-" + VERSION;
 const MEDIA_CACHE = "ospe-media-" + VERSION;
@@ -25,10 +25,10 @@ const SHELL_FILES = [
   "./index.html",
   "./manifest.json",
   "./pwa.js",
-  "./icons/icon-192.png",
-  "./icons/icon-512.png",
-  "./icons/icon-maskable-192.png",
-  "./icons/icon-maskable-512.png",
+  "./icons/app-192.png",
+  "./icons/app-512.png",
+  "./icons/app-maskable-192.png",
+  "./icons/app-maskable-512.png",
   "./icons/apple-touch-icon-180.png",
   "./icons/favicon-32.png",
   "./icons/badge-96.png"
@@ -297,7 +297,7 @@ self.addEventListener("push", (event) => {
      base (or an installed app with a different scope) then points at nothing
      and the phone draws a placeholder instead of our icon. */
   const scope = self.registration.scope;
-  const iconUrl = new URL("icons/icon-192.png", scope).href;
+  const iconUrl = new URL("icons/app-192.png", scope).href;
   const badgeUrl = new URL("icons/badge-96.png", scope).href;
   event.waitUntil(Promise.all([
     self.registration.showNotification(title, {
