@@ -1,4 +1,4 @@
-/* Service worker for the Derma Visual Quiz site.
+/* Service worker for the شوااال الطب site.
  *
  * What it does:
  *   - keeps the app shell (index.html, this page's own files, the icons) so the
@@ -296,7 +296,7 @@ self.addEventListener("push", (event) => {
   } catch (err) {
     payload = { body: event.data ? event.data.text() : "" };
   }
-  const title = (payload && payload.title) || "كويز الجلدية";
+  const title = (payload && payload.title) || "شوااال الطب";
   const body = (payload && payload.body) || "";
   /* Absolute URLs built from the registration scope: a relative path here is
      resolved against the worker's own URL, and a push shown from a different

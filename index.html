@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <title>Derma Visual Quiz</title>
+  <title>شوااال الطب</title>
   <!-- installable app: manifest, icons, and the small install-button script -->
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#000000" />
@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="icons/apple-touch-icon-180.png" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-title" content="كويز الجلدية" />
+  <meta name="apple-mobile-web-app-title" content="شوااال الطب" />
   <script src="pwa.js" defer></script>
   <!-- Load PDF.js globally for reliable mobile PDF extraction -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -1841,7 +1841,7 @@
       return {
         version: SCHEMA_VERSION,
         ownerName: "",
-        siteTitle: "Derma Visual Quiz",
+        siteTitle: "شوااال الطب",
         siteSubtitle: "كويز صور الجلدية · الدفعة",
         welcomeText: DEFAULT_WELCOME_TEXT,
         defaultTheme: "dark",
@@ -5340,7 +5340,7 @@
         }
 
         document.getElementById("save-welcome-btn").onclick = () => {
-          store.siteTitle = document.getElementById("adm-site-title").value.trim() || "Derma Visual Quiz";
+          store.siteTitle = document.getElementById("adm-site-title").value.trim() || "شوااال الطب";
           store.siteSubtitle = document.getElementById("adm-site-sub").value.trim();
           store.welcomeText = document.getElementById("adm-welcome-text").value;
           saveStore(true, false);

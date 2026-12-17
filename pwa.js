@@ -1,4 +1,4 @@
-/* Installable-app support for the Derma Visual Quiz site.
+/* Installable-app support for the شوااال الطب site.
  *
  * Two jobs:
  *   1. register the service worker (sw.js) that keeps the shell and the
