@@ -191,6 +191,8 @@
 
   /* The app redraws its screens itself, so it calls this after each render. */
   window.__pwaSync = sync;
+  /* the notification row uses the same "add to home screen" explanation */
+  window.__pwaShowIosHint = showIosHint;
   window.__pwaState = function () {
     return {
       installed: matchesStandalone(),

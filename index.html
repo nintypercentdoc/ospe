@@ -1133,6 +1133,10 @@
     };
 
     const APP_ID = typeof __app_id !== "undefined" ? __app_id : "derma-visual-quiz-v1";
+
+    /* Web push: the public half of the VAPID key pair. Safe to publish; the
+       private half lives only in the sender's GitHub secret. */
+    const VAPID_PUBLIC_KEY = "BB6Qs6x0bg-ReCdqX6druYJ-sBfNFxds2Uxg-3utS6c0mbA2xytUCkZ6hbYdoxIzp-GPrjo4EnBCaH8B8QzvdLo";
     const STORAGE_KEY = "derma_vq_state_v2026_12_10";
     const SESSION_KEY = "derma_vq_session_v2026_12_10";
 
@@ -3289,6 +3293,8 @@
           </div>
         ` : ""}
 
+        ${renderPushOptInRow(user)}
+
         ${lastExit ? `
           <div class="card card-tight stack-sm" style="border-color:${lastExit.status === "approved" ? "var(--accent)" : (lastExit.status === "rejected" ? "var(--danger)" : "var(--warn)")}">
             <div class="row-between">
@@ -3371,6 +3377,8 @@
     }
 
     function bindWelcomeEvents(user) {
+      bindPushOptIn(user);
+      reportDeviceStatus(user).catch(() => {});
       const tLine = document.getElementById("exam-countdown-line");
       if (tLine) {
         tLine.onclick = () => {
@@ -4264,6 +4272,7 @@
         { id: "lectures", label: "المحاضرات" },
         { id: "appeals", label: `التظلمات (${toArabicDigits(store.appeals.filter(a => a.status === "pending").length)})` },
         { id: "exits", label: `طلبات الخروج (${toArabicDigits(pendingExitCount())})` },
+        ...(isPrimaryUser(user) ? [{ id: "push", label: "التنبيهات" }] : []),
         { id: "settings", label: "الإعدادات" }
       ];
 
@@ -4289,6 +4298,7 @@
         ${ui.adminTab === "lectures" ? renderAdminLecturesTab() : ""}
         ${ui.adminTab === "appeals" ? renderAdminAppealsTab(user) : ""}
         ${ui.adminTab === "exits" ? renderAdminExitsTab(user) : ""}
+        ${ui.adminTab === "push" && isPrimaryUser(user) ? renderAdminPushTab(user) : ""}
         ${ui.adminTab === "settings" ? renderAdminSettingsTab(user) : ""}
       `;
     }
@@ -5190,6 +5200,9 @@
 
       const notifySave = () => toast("تم الحفظ");
 
+      // Tab: Notifications (owner only)
+      if (ui.adminTab === "push") bindAdminPushEvents(user);
+
       // Tab 1: Names
       if (ui.adminTab === "names") {
         document.getElementById("add-names-btn").onclick = () => {
@@ -6008,7 +6021,621 @@
     }
 
     /* =========================================================================
-       12. BOOTSTRAP
+       12. NOTIFICATIONS (WEB PUSH, OWNER-ONLY SENDING)
+       ========================================================================= */
+    /* How it works, in short:
+         - a student taps one button, the browser asks for permission and gets its
+           own push subscription from the browser's push service;
+         - the subscription (endpoint + keys), the student's name and the device
+           are saved in the pushSubs collection;
+         - the owner's phone makes a signing key once and keeps it in this
+           browser only. Every message he sends is signed with it;
+         - the sender (a GitHub Action) only delivers messages whose signature
+           matches the owner's public key, so nobody else can push anything to
+           the class, even though the queue itself is a public collection. */
+    const PUSH_SUBS_COL = "pushSubs";
+    const PUSH_QUEUE_COL = "pushQueue";
+    const PUSH_KEY_DB = "ospe_push_keys";
+    const PUSH_KEY_STORE = "push_keys";
+    const PUSH_KEY_ID = "owner_signing_key";
+    const PUSH_DEVICES_COL = "pushDevices";
+    const PUSH_EVENTS_COL = "pushEvents";
+    const PUSH_PRESENCE_KEY = "ospe_push_presence_v1";
+
+    /* The home screen is redrawn often (cloud snapshots), so the opt-in button
+       is handled by one listener on the document instead of a handler that dies
+       with the node it was attached to. */
+    let pushOptInHandler = null;
+    let pushOptInSeq = 0;
+    document.addEventListener("click", (event) => {
+      const target = event.target;
+      if (!target || !target.closest) return;
+      if (!target.closest("#push-optin-btn")) return;
+      if (typeof pushOptInHandler === "function") pushOptInHandler();
+    });
+
+    function pushSupported() {
+      return Boolean(cloud.enabled && navigator.serviceWorker && window.PushManager && window.Notification && window.crypto && window.crypto.subtle);
+    }
+
+    function b64urlFromBytes(bytes) {
+      let bin = "";
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+    }
+
+    function bytesFromB64url(value) {
+      const clean = String(value || "").replace(/-/g, "+").replace(/_/g, "/");
+      const pad = clean.length % 4 ? "=".repeat(4 - (clean.length % 4)) : "";
+      const bin = atob(clean + pad);
+      const out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    }
+
+    function pushDeviceLabel() {
+      const ua = navigator.userAgent || "";
+      const installed = window.__pwaState ? window.__pwaState().installed : false;
+      let name = "جهاز";
+      if (/Android/i.test(ua)) name = "أندرويد";
+      else if (/iPad|iPhone|iPod/i.test(ua) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) name = "آيفون/آيباد";
+      else if (/Windows/i.test(ua)) name = "ويندوز";
+      else if (/Mac OS X/i.test(ua)) name = "ماك";
+      else if (/Linux/i.test(ua)) name = "لينكس";
+      return installed ? name + " (مثبّت)" : name;
+    }
+
+    async function pushSubDocId(endpoint) {
+      const data = new TextEncoder().encode(String(endpoint || ""));
+      const digest = await crypto.subtle.digest("SHA-256", data);
+      const hex = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, "0")).join("");
+      return "sub_" + hex.slice(0, 32);
+    }
+
+    function pushWithTimeout(promise, ms) {
+      return Promise.race([
+        promise.catch(() => null),
+        new Promise((resolve) => setTimeout(() => resolve(null), ms))
+      ]);
+    }
+
+    /* Wait for an *active* worker: subscribing against a registration that is
+       still installing throws, which is what happens if a student taps the
+       button in the first second after the page loads. */
+    async function getPushRegistration() {
+      if (!("serviceWorker" in navigator)) return null;
+      const ready = await pushWithTimeout(navigator.serviceWorker.ready, 8000);
+      if (ready && ready.active) return ready;
+      try {
+        const existing = await navigator.serviceWorker.getRegistration();
+        return existing || null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function currentPushSubscription() {
+      const reg = await getPushRegistration();
+      if (!reg || !reg.pushManager) return null;
+      try {
+        return await reg.pushManager.getSubscription();
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function savePushSubscription(user, sub) {
+      if (!cloud.ready || !cloud.uid || !sub) return false;
+      const json = sub.toJSON ? sub.toJSON() : sub;
+      const keys = json.keys || {};
+      if (!json.endpoint || !keys.p256dh || !keys.auth) return false;
+      const id = await pushSubDocId(json.endpoint);
+      const now = Date.now();
+      try {
+        await setDoc(cloudDoc(PUSH_SUBS_COL, id), {
+          endpoint: json.endpoint,
+          p256dh: keys.p256dh,
+          auth: keys.auth,
+          nameKey: normalizeName(user.name),
+          name: user.name,
+          platform: pushDeviceLabel(),
+          uid: cloud.uid,
+          updatedAt: now
+        }, { merge: true });
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    async function enablePushFor(user) {
+      const reg = await getPushRegistration();
+      if (!reg || !reg.pushManager) return { ok: false, reason: "unsupported" };
+      let permission = Notification.permission;
+      if (permission === "default") {
+        try {
+          permission = await Notification.requestPermission();
+        } catch (e) {
+          permission = "denied";
+        }
+      }
+      if (permission !== "granted") return { ok: false, reason: permission };
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: bytesFromB64url(VAPID_PUBLIC_KEY)
+        });
+      }
+      const saved = await savePushSubscription(user, sub);
+      return { ok: saved, reason: saved ? "subscribed" : "save_failed" };
+    }
+
+    /* --- the student row on the home screen --- */
+
+    function renderPushOptInRow(user) {
+      if (!pushSupported()) return "";
+      return `
+        <div class="card card-tight stack-sm" id="push-optin" style="display:none">
+          <div class="row-between">
+            <strong class="small">تنبيهات الموقع</strong>
+            <span class="small muted" id="push-optin-state"></span>
+          </div>
+          <p class="small muted" id="push-optin-note" style="margin:0"></p>
+          <button class="btn btn-sm" type="button" id="push-optin-btn" style="display:none"></button>
+        </div>
+      `;
+    }
+
+    async function bindPushOptIn(user) {
+      const card = document.getElementById("push-optin");
+      if (!card || !user) return;
+      const seq = ++pushOptInSeq;
+      const stateEl = document.getElementById("push-optin-state");
+      const noteEl = document.getElementById("push-optin-note");
+      const btn = document.getElementById("push-optin-btn");
+      if (!stateEl || !noteEl || !btn) return;
+
+      const show = (state, note, action) => {
+        if (seq !== pushOptInSeq) return; /* a newer redraw owns the row now */
+        card.style.display = "";
+        stateEl.textContent = state;
+        noteEl.textContent = note;
+        if (action) {
+          btn.style.display = "";
+          btn.textContent = action.label;
+          pushOptInHandler = action.run;
+        } else {
+          btn.style.display = "none";
+          pushOptInHandler = null;
+        }
+      };
+
+      const sub = await currentPushSubscription();
+      if (sub) {
+        savePushSubscription(user, sub).catch(() => {});
+        show("شغالة ✓", "هيوصلك تنبيه على الجهاز ده لما المالك يبعت حاجة.", null);
+        return;
+      }
+
+      const pwa = window.__pwaState ? window.__pwaState() : { ios: false, installed: false };
+      if (pwa.ios && !pwa.installed) {
+        show("محتاجة تثبيت", "على الآيفون التنبيهات بتشتغل بعد ما تضيف الموقع للشاشة الرئيسية، ومحتاجة iOS 16.4 أو أحدث.", {
+          label: "إزاي أضيفه",
+          run: () => { if (window.__pwaShowIosHint) window.__pwaShowIosHint(); }
+        });
+        return;
+      }
+
+      if (Notification.permission === "denied") {
+        show("مقفولة", "المتصفح قافل التنبيهات للموقع ده. تقدر تفتحها من إعدادات الموقع في المتصفح.", null);
+        return;
+      }
+
+      show("مش شغالة", "شغّل التنبيهات عشان يوصلك تنبيه على الجهاز ده لما المالك يبعت حاجة.", {
+        label: "شغّل التنبيهات",
+        run: async () => {
+          btn.disabled = true;
+          try {
+            const res = await enablePushFor(user);
+            if (res.ok) {
+              toast("التنبيهات اشتغلت على الجهاز ده ✓");
+              reportDeviceStatus(user, true).catch(() => {});
+            }
+            else if (res.reason === "denied") toast("المتصفح رفض الإذن. تقدر تفتحه من إعدادات الموقع.");
+            else if (res.reason === "save_failed") toast("الإذن اتاخد بس مش قدرنا نحفظ الاشتراك. جرب تاني.");
+            else toast("التنبيهات مش متاحة على المتصفح ده.");
+          } catch (e) {
+            toast("مش قدرنا نشغل التنبيهات على الجهاز ده.");
+          }
+          btn.disabled = false;
+          bindPushOptIn(user);
+        }
+      });
+    }
+
+    /* --- the owner's signing key: made here, never leaves this browser --- */
+
+    function openPushKeyDb() {
+      return new Promise((resolve, reject) => {
+        let req;
+        try {
+          req = indexedDB.open(PUSH_KEY_DB, 1);
+        } catch (e) {
+          reject(e);
+          return;
+        }
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(PUSH_KEY_STORE)) db.createObjectStore(PUSH_KEY_STORE);
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function loadPushSigningKey() {
+      try {
+        const db = await openPushKeyDb();
+        return await new Promise((resolve) => {
+          const tx = db.transaction(PUSH_KEY_STORE, "readonly");
+          const rq = tx.objectStore(PUSH_KEY_STORE).get(PUSH_KEY_ID);
+          rq.onsuccess = () => resolve(rq.result || null);
+          rq.onerror = () => resolve(null);
+        });
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function savePushSigningKey(pair) {
+      const db = await openPushKeyDb();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(PUSH_KEY_STORE, "readwrite");
+        tx.objectStore(PUSH_KEY_STORE).put(pair, PUSH_KEY_ID);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    async function ensurePushSigningKey() {
+      const existing = await loadPushSigningKey();
+      if (existing && existing.privateKey && existing.publicKey) return existing;
+      const generated = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+      const rawPublic = await crypto.subtle.exportKey("raw", generated.publicKey);
+      const jwk = await crypto.subtle.exportKey("jwk", generated.privateKey);
+      /* keep the private key non-extractable: scripts on this page can sign with
+         it but cannot read it back out */
+      const privateKey = await crypto.subtle.importKey("jwk", jwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+      const pair = { privateKey, publicKey: b64urlFromBytes(new Uint8Array(rawPublic)), createdAt: Date.now() };
+      try {
+        await savePushSigningKey(pair);
+      } catch (e) {}
+      return pair;
+    }
+
+    async function signPushMessage(pair, canonical) {
+      const data = new TextEncoder().encode(canonical);
+      const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, data);
+      return b64urlFromBytes(new Uint8Array(sig));
+    }
+
+    async function queuePushMessage(user, text, target) {
+      const clean = String(text || "").trim();
+      if (!clean) {
+        toast("اكتب نص التنبيه الأول.");
+        return false;
+      }
+      if (clean.length > 400) {
+        toast("النص طويل — خليه أقل من ٤٠٠ حرف.");
+        return false;
+      }
+      if (!cloud.ready || !cloud.uid) {
+        toast("السحابة مش متصلة دلوقتي، جرب تاني بعد شوية.");
+        return false;
+      }
+      const pair = await ensurePushSigningKey();
+      const createdAt = Date.now();
+      const canonical = target + "\n" + clean + "\n" + createdAt;
+      const sig = await signPushMessage(pair, canonical);
+      const id = "q_" + createdAt.toString(36) + "_" + Math.random().toString(36).slice(2, 8);
+      try {
+        await setDoc(cloudDoc(PUSH_QUEUE_COL, id), {
+          text: clean,
+          target,
+          createdAt,
+          sig,
+          status: "queued",
+          by: normalizeName(user.name),
+          keyHint: pair.publicKey.slice(-10)
+        });
+        return true;
+      } catch (e) {
+        toast("مش قدرنا نحط التنبيه في الطابور. جرب تاني.");
+        return false;
+      }
+    }
+
+    /* --- what this device can do, reported for the owner's status table --- */
+    /* One small write per visit at most (or when something changed), never on
+       the quiz path. */
+    async function reportDeviceStatus(user, force) {
+      if (!cloud.ready || !cloud.uid || !user) return;
+      const pwa = window.__pwaState ? window.__pwaState() : {};
+      let sub = null;
+      try {
+        sub = await currentPushSubscription();
+      } catch (e) {
+        sub = null;
+      }
+      const status = {
+        nameKey: normalizeName(user.name),
+        name: user.name,
+        platform: pushDeviceLabel(),
+        installed: Boolean(pwa.installed),
+        permission: ("Notification" in window) ? Notification.permission : "unsupported",
+        subscribed: Boolean(sub),
+        lastSeenAt: Date.now()
+      };
+      const signature = [status.nameKey, status.installed, status.permission, status.subscribed, status.platform].join("|");
+      let cached = null;
+      try {
+        cached = JSON.parse(safeGetStorage(PUSH_PRESENCE_KEY) || "null");
+      } catch (e) {
+        cached = null;
+      }
+      if (!force && cached && cached.sig === signature && (Date.now() - Number(cached.at || 0)) < 20 * 60 * 1000) return;
+      try {
+        await setDoc(cloudDoc(PUSH_DEVICES_COL, cloud.uid), status, { merge: true });
+        safeSetStorage(PUSH_PRESENCE_KEY, JSON.stringify({ sig: signature, at: Date.now() }));
+      } catch (e) {}
+    }
+
+    /* --- owner-only status table --- */
+
+    async function renderPushStatus() {
+      const box = document.getElementById("push-status-box");
+      if (!box) return;
+      if (!cloud.ready || !cloud.uid) {
+        box.textContent = "السحابة مش متصلة دلوقتي.";
+        return;
+      }
+      box.textContent = "جاري التحميل...";
+      const devices = [];
+      const events = [];
+      const messages = [];
+      try {
+        const devSnap = await getDocs(cloudCol(PUSH_DEVICES_COL));
+        devSnap.forEach(d => devices.push(d.data() || {}));
+        const evSnap = await getDocs(cloudCol(PUSH_EVENTS_COL));
+        evSnap.forEach(d => events.push(d.data() || {}));
+        const msgSnap = await getDocs(cloudCol(PUSH_QUEUE_COL));
+        msgSnap.forEach(d => messages.push({ id: d.id, ...(d.data() || {}) }));
+      } catch (e) {
+        box.textContent = "مش قدرنا نقرأ الحالة دلوقتي.";
+        return;
+      }
+
+      const byName = new Map();
+      devices.forEach(d => {
+        const key = d.nameKey || "";
+        if (!key) return;
+        const cur = byName.get(key) || { installed: false, subscribed: false, permission: "", lastSeenAt: 0 };
+        cur.installed = cur.installed || Boolean(d.installed);
+        cur.subscribed = cur.subscribed || Boolean(d.subscribed);
+        cur.permission = cur.permission || d.permission || "";
+        cur.lastSeenAt = Math.max(cur.lastSeenAt, Number(d.lastSeenAt) || 0);
+        byName.set(key, cur);
+      });
+
+      const students = store.users.slice().sort((a, b) => a.name.localeCompare(b.name, "ar"));
+      const head = `
+        <div style="display:grid;grid-template-columns:1fr 58px 70px 88px;gap:4px;align-items:center;padding-bottom:6px;border-bottom:1px solid var(--border-strong)">
+          <span class="small muted">الطالب</span>
+          <span class="small muted" style="text-align:center">مثبت</span>
+          <span class="small muted" style="text-align:center">تنبيهات</span>
+          <span class="small muted" style="text-align:center">آخر دخول</span>
+        </div>`;
+      const rows = students.map(u => {
+        const st = byName.get(normalizeName(u.name)) || {};
+        const notes = st.subscribed ? "شغالة" : (st.permission === "denied" ? "مقفولة" : "لأ");
+        return `
+          <div style="display:grid;grid-template-columns:1fr 58px 70px 88px;gap:4px;align-items:center;padding:5px 0;border-bottom:1px solid var(--border)">
+            <span class="small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(u.name)}</span>
+            <span class="small mono" style="text-align:center;color:${st.installed ? "var(--accent)" : "var(--text-muted)"}">${st.installed ? "أيوه" : "لأ"}</span>
+            <span class="small mono" style="text-align:center;color:${st.subscribed ? "var(--accent)" : "var(--text-muted)"}">${notes}</span>
+            <span class="small mono muted" style="text-align:center">${st.lastSeenAt ? escapeHtml(formatDateTime(st.lastSeenAt)) : "—"}</span>
+          </div>`;
+      }).join("");
+
+      const eventsByMsg = new Map();
+      events.forEach(e => {
+        if (!e.msgId) return;
+        const list = eventsByMsg.get(e.msgId) || [];
+        list.push(e);
+        eventsByMsg.set(e.msgId, list);
+      });
+      const sentMessages = messages
+        .filter(m => m.status === "sent")
+        .sort((a, b) => (Number(b.sentAt) || 0) - (Number(a.sentAt) || 0))
+        .slice(0, 8);
+      const msgHtml = sentMessages.map(m => {
+        const list = eventsByMsg.get(m.id) || [];
+        const delivered = list.filter(e => Number(e.deliveredAt) > 0);
+        const opened = list.filter(e => Number(e.openedAt) > 0);
+        const namesOf = arr => arr.length ? arr.map(e => escapeHtml(e.name || "—")).join("، ") : "—";
+        return `
+          <div class="lec-block" style="padding:10px 12px">
+            <div class="small" style="font-weight:700">${escapeHtml(String(m.text || "").slice(0, 90))}</div>
+            <div class="small muted">${m.sentAt ? escapeHtml(formatDateTime(Number(m.sentAt))) : ""} · اتبعتت لـ ${toArabicDigits(Number(m.sent) || 0)}</div>
+            <div class="small">وصلت: ${toArabicDigits(delivered.length)} <span class="muted">— ${namesOf(delivered)}</span></div>
+            <div class="small">اتفتحت: ${toArabicDigits(opened.length)} <span class="muted">— ${namesOf(opened)}</span></div>
+          </div>`;
+      }).join("") || '<p class="small muted" style="margin:0">لسه مفيش تنبيهات اتبعتت.</p>';
+
+      box.innerHTML = `
+        <div>${head}${rows || '<p class="small muted">مفيش طلبة مسجلين.</p>'}</div>
+        <div style="margin-top:14px">
+          <strong class="small">التنبيهات اللي اتبعتت</strong>
+          <p class="small muted" style="margin:4px 0 8px">«وصلت» يعني التنبيه وصل للجهاز. «اتفتحت» يعني الطالب داس عليه. مش بنقدر نعرف إنه قرأه.</p>
+          <div class="lec-list">${msgHtml}</div>
+        </div>
+      `;
+    }
+
+    /* --- the owner-only admin tab --- */
+
+    function renderAdminPushTab(user) {
+      if (!isPrimaryUser(user)) return "";
+      return `
+        <div class="card stack">
+          <div>
+            <h3>التنبيهات</h3>
+            <p class="small muted" style="margin:0">ابعت تنبيه لطالب واحد أو للكل. الرسالة بتخرج من السيرفر كل ٥ دقايق تقريبًا، ومحدش غيرك يقدر يبعت لأن كل رسالة بتتوقّع بمفتاح جهازك.</p>
+          </div>
+          <div id="push-key-box" class="stack-sm"></div>
+          <div class="stack-sm">
+            <label class="field-label" for="push-text">نص التنبيه</label>
+            <textarea id="push-text" rows="3" placeholder="مثال: النتايج طلعت، افتحوا الرانك."></textarea>
+            <div class="row-between">
+              <span class="small muted" id="push-send-note"></span>
+              <button class="btn btn-primary" type="button" id="push-send-all">ابعت للكل</button>
+            </div>
+          </div>
+          <div>
+            <div class="row-between" style="padding-bottom:6px">
+              <strong class="small">الطلبة المشتركين</strong>
+              <button class="btn-ghost small" type="button" id="push-reload">تحديث</button>
+            </div>
+            <div id="push-subs-box" class="small muted">جاري التحميل...</div>
+          </div>
+        </div>
+
+        <div class="card stack">
+          <div>
+            <h3>حالة الطلبة</h3>
+            <p class="small muted" style="margin:0">مين ثبّت التطبيق، مين شغّل التنبيهات، وآخر مرة فتح الموقع. الأرقام دي جاية من الأجهزة نفسها.</p>
+          </div>
+          <div id="push-status-box" class="small muted">جاري التحميل...</div>
+        </div>
+      `;
+    }
+
+    async function renderPushSubsList(user) {
+      const box = document.getElementById("push-subs-box");
+      if (!box) return;
+      if (!cloud.ready || !cloud.uid) {
+        box.textContent = "السحابة مش متصلة دلوقتي.";
+        return;
+      }
+      box.textContent = "جاري التحميل...";
+      let subs = [];
+      try {
+        const snap = await getDocs(cloudCol(PUSH_SUBS_COL));
+        snap.forEach(d => {
+          const v = d.data() || {};
+          if (!v.endpoint) return;
+          subs.push({ id: d.id, name: v.name || "—", nameKey: v.nameKey || "", platform: v.platform || "", updatedAt: Number(v.updatedAt) || 0 });
+        });
+      } catch (e) {
+        box.textContent = "مش قدرنا نقرأ قائمة المشتركين.";
+        return;
+      }
+      subs.sort((a, b) => a.name.localeCompare(b.name, "ar"));
+      if (!subs.length) {
+        box.textContent = "لسه مفيش طالب شغّل التنبيهات.";
+        return;
+      }
+      box.innerHTML = `
+        <p class="small muted" style="margin:0 0 6px">${toArabicDigits(subs.length)} جهاز مشترك</p>
+        <div class="lec-list">
+          ${subs.map(s => `
+            <div class="lec-block" style="padding:10px 12px">
+              <div class="row-between">
+                <div style="min-width:0">
+                  <div style="font-weight:700">${escapeHtml(s.name)}</div>
+                  <div class="small muted">${escapeHtml(s.platform || "جهاز")}${s.updatedAt ? " · " + escapeHtml(formatDateTime(s.updatedAt)) : ""}</div>
+                </div>
+                <button class="btn btn-sm" type="button" data-push-one="${escapeHtml(s.nameKey)}">ابعت له</button>
+              </div>
+            </div>
+          `).join("")}
+        </div>
+      `;
+      box.querySelectorAll("[data-push-one]").forEach(btn => {
+        btn.onclick = async () => {
+          const textEl = document.getElementById("push-text");
+          const target = btn.getAttribute("data-push-one");
+          if (!target) return;
+          btn.disabled = true;
+          const ok = await queuePushMessage(user, textEl ? textEl.value : "", target);
+          btn.disabled = false;
+          if (ok) {
+            if (textEl) textEl.value = "";
+            toast("التنبيه اتحط في الطابور — هيوصل خلال دقايق.");
+          }
+        };
+      });
+    }
+
+    async function bindAdminPushEvents(user) {
+      if (!isPrimaryUser(user)) return;
+      const keyBox = document.getElementById("push-key-box");
+      const textEl = document.getElementById("push-text");
+      const sendAll = document.getElementById("push-send-all");
+      const reload = document.getElementById("push-reload");
+
+      if (keyBox) {
+        const pair = await ensurePushSigningKey();
+        keyBox.innerHTML = `
+          <div class="row-between">
+            <strong class="small">مفتاح جهازك</strong>
+            <span class="small" style="color:var(--accent)">جاهز ✓</span>
+          </div>
+          <p class="small muted" style="margin:0">الإرسال بيتوقّع بالمفتاح ده، وهو محفوظ على الجهاز ده بس. لو غيّرت الموبايل أو مسحت بيانات المتصفح، هيتعمل مفتاح جديد وتحتاج تفعّله عند إنستنكت تاني.</p>
+          <div class="row-between" style="gap:8px">
+            <input id="push-pubkey" type="text" readonly value="${escapeHtml(pair.publicKey)}" class="mono" style="font-size:0.7rem" />
+            <button class="btn btn-sm" type="button" id="push-copy-key">انسخ</button>
+          </div>
+        `;
+        const copyBtn = document.getElementById("push-copy-key");
+        const keyInput = document.getElementById("push-pubkey");
+        if (copyBtn && keyInput) {
+          copyBtn.onclick = async () => {
+            try {
+              await navigator.clipboard.writeText(keyInput.value);
+              toast("اتنسخ — ابعته لإنستنكت على تليجرام مرة واحدة.");
+            } catch (e) {
+              keyInput.select();
+              toast("حدد النص وانسخه بإيدك.");
+            }
+          };
+        }
+      }
+
+      if (sendAll) {
+        sendAll.onclick = async () => {
+          sendAll.disabled = true;
+          const ok = await queuePushMessage(user, textEl ? textEl.value : "", "all");
+          sendAll.disabled = false;
+          if (ok) {
+            if (textEl) textEl.value = "";
+            toast("التنبيه اتحط في الطابور — هيوصل لكل المشتركين خلال دقايق.");
+          }
+        };
+      }
+      if (reload) {
+        reload.onclick = () => {
+          renderPushSubsList(user);
+          renderPushStatus();
+        };
+      }
+      renderPushSubsList(user);
+      renderPushStatus();
+    }
+
+    /* =========================================================================
+       13. BOOTSTRAP
        ========================================================================= */
     wireExitLifecycle();
     await loadBankFile();

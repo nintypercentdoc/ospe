@@ -1,0 +1,9 @@
+{
+  "name": "ospe-push-sender",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Delivers the quiz site's queued notifications with Web Push.",
+  "dependencies": {
+    "web-push": "^3.6.7"
+  }
+}
