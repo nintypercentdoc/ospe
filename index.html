@@ -6050,6 +6050,11 @@
        with the node it was attached to. */
     let pushOptInHandler = null;
     let pushOptInSeq = 0;
+    /* a prompt we already tried and the browser refused to show: stop asking
+       in this page and point him at the two places he can allow it himself */
+    let pushAskFailed = false;
+    let pushAutoTried = false;
+    const PUSH_BLOCKED_NOTE = "المتصفح مش سايب الموقع يطلب الإذن. افتحه بنفسك من: إعدادات كروم ← إعدادات المواقع ← الإشعارات ← الموقع ده ← سماح، أو من إعدادات التطبيق لو مثبّت ← الإشعارات ← سماح. بعد كده افتح الصفحة تاني والتنبيهات هتشتغل لوحدها.";
     document.addEventListener("click", (event) => {
       const target = event.target;
       if (!target || !target.closest) return;
@@ -6251,6 +6256,21 @@
         return;
       }
 
+      /* the browser already allows notifications but this device has no
+         subscription yet (he has just come back from Chrome's settings): make
+         it, without asking for permission again */
+      if (Notification.permission === "granted" && !pushAutoTried) {
+        pushAutoTried = true;
+        const res = await enablePushFor(user, null);
+        const fresh = res.ok ? await currentPushSubscription() : null;
+        if (fresh) {
+          toast("التنبيهات اشتغلت على الجهاز ده ✓");
+          reportDeviceStatus(user, true).catch(() => {});
+          show("شغالة ✓", "هيوصلك تنبيه على الجهاز ده لما المالك يبعت حاجة.", null);
+          return;
+        }
+      }
+
       const pwa = window.__pwaState ? window.__pwaState() : { ios: false, installed: false };
       if (pwa.ios && !pwa.installed) {
         show("محتاجة تثبيت", "على الآيفون التنبيهات بتشتغل بعد ما تضيف الموقع للشاشة الرئيسية، ومحتاجة iOS 16.4 أو أحدث.", {
@@ -6260,8 +6280,8 @@
         return;
       }
 
-      if (Notification.permission === "denied") {
-        show("مقفولة", "المتصفح قافل التنبيهات للموقع ده. تقدر تفتحها من إعدادات الموقع في المتصفح.", null);
+      if (Notification.permission === "denied" || pushAskFailed) {
+        show("مقفولة", PUSH_BLOCKED_NOTE, null);
         return;
       }
 
@@ -6278,12 +6298,17 @@
               toast("التنبيهات اشتغلت على الجهاز ده ✓");
               reportDeviceStatus(user, true).catch(() => {});
             }
-            else if (res.reason === "denied") toast("المتصفح رفض الإذن. تقدر تفتحه من إعدادات الموقع.");
-            else if (res.reason === "default") toast("الإذن لسه معلّق. دوس «شغّل التنبيهات» تاني واختار «السماح».");
+            else if (res.reason === "denied" || res.reason === "default") {
+              /* Chrome would not show its prompt (another app on top, or the
+                 site blocked): stop asking and show him where to allow it */
+              pushAskFailed = true;
+              toast("المتصفح مافتحش نافذة الإذن. الإعدادات تحت.");
+            }
             else if (res.reason === "save_failed") toast("الإذن اتاخد بس مش قدرنا نحفظ الاشتراك. جرب تاني.");
             else toast("التنبيهات مش متاحة على المتصفح ده.");
           } catch (e) {
-            toast("مش قدرنا نشغل التنبيهات على الجهاز ده.");
+            pushAskFailed = true;
+            toast("المتصفح مافتحش نافذة الإذن. الإعدادات تحت.");
           }
           btn.disabled = false;
           bindPushOptIn(user);
