@@ -949,6 +949,44 @@
       padding: 10px 12px;
       font-size: 0.95rem;
     }
+    /* question navigator: one tappable number per question, coloured by how
+       that question went. The unanswered colour comes from the theme, so it
+       reads right in both dark and light. */
+    .qnav-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+      gap: 6px;
+    }
+
+    .qnav-num {
+      padding: 9px 0;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .qnav-num.correct {
+      background: var(--accent-dim);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .qnav-num.wrong {
+      background: var(--danger-dim);
+      border-color: var(--danger);
+      color: var(--danger);
+    }
+
+    .qnav-num.current {
+      outline: 2px solid var(--text);
+      outline-offset: 1px;
+    }
+
     .reveal-opt.right {
       border-color: var(--accent);
       background: var(--accent-dim);
@@ -2641,8 +2679,10 @@
         excluded: randomizedQuestions.length - scoredTotal,
         startedAt: Date.now(),
         answers: [],
+        results: {},
         lockedFeedback: null
       };
+      ui.navOpen = false;
       ui.screen = "quiz";
       saveLiveAttempt();
       try { history.pushState({ dermaQuiz: true }, ""); } catch (e) {}
@@ -2680,6 +2720,7 @@
       });
 
       qz.lockedFeedback = { selectedId: optionId, isCorrect, phrase };
+      qz.results[qz.index] = Object.assign({}, qz.lockedFeedback);
       saveLiveAttempt();
       render();
 
@@ -2733,6 +2774,7 @@
         diagCorrect: evalRes.correct,
         phrase
       };
+      qz.results[qz.index] = Object.assign({}, qz.lockedFeedback);
       render();
 
       if (isCorrect) {
@@ -2740,12 +2782,30 @@
       }
     }
 
+    /* Move to any question. An answered question comes back with its own
+       feedback; an unanswered one comes back ready to answer. Scoring only
+       happens when an answer is submitted, so moving around cannot add or
+       remove a point. */
+    function quizGoTo(target) {
+      const qz = ui.quiz;
+      if (!qz) return;
+      if (!qz.results) qz.results = {};
+      const next = Math.min(Math.max(Number(target) || 0, 0), qz.questions.length - 1);
+      if (next === qz.index && !ui.navOpen) return;
+      qz.index = next;
+      qz.lockedFeedback = qz.results[next] || null;
+      ui.navOpen = false;
+      render();
+    }
+
     async function advanceQuiz() {
       const qz = ui.quiz;
       if (!qz) return;
-      qz.lockedFeedback = null;
+      if (!qz.results) qz.results = {};
       if (qz.index + 1 < qz.questions.length) {
         qz.index++;
+        qz.lockedFeedback = qz.results[qz.index] || null;
+        ui.navOpen = false;
         render();
       } else {
         await finishQuiz();
@@ -3444,9 +3504,12 @@
       if (!pool.length) {
         return `
           <div class="topbar">
-            <button class="tb" id="reveal-back"><span class="tb-ic">←</span><span class="tb-label">رجوع</span></button>
+            <div class="topbar-start"></div>
             <div class="topbar-mid"><span class="topbar-title">بصمجة</span></div>
-            <div class="topbar-end">${renderThemeToggleBtn()}</div>
+            <div class="topbar-end">
+              ${renderThemeToggleBtn()}
+              <button class="tb" id="reveal-back"><span class="tb-ic">←</span><span class="tb-label">رجوع</span></button>
+            </div>
           </div>
           <div class="card"><p class="muted">مفيش أسئلة في الجزء ده.</p></div>`;
       }
@@ -3457,9 +3520,12 @@
 
       return `
         <div class="topbar">
-          <button class="tb" id="reveal-back"><span class="tb-ic">←</span><span class="tb-label">رجوع</span></button>
+          <div class="topbar-start"></div>
           <div class="topbar-mid"><span class="topbar-note">${toArabicDigits(idx + 1)} من ${toArabicDigits(pool.length)}</span></div>
-          <div class="topbar-end">${renderThemeToggleBtn()}</div>
+          <div class="topbar-end">
+            ${renderThemeToggleBtn()}
+            <button class="tb" id="reveal-back"><span class="tb-ic">←</span><span class="tb-label">رجوع</span></button>
+          </div>
         </div>
 
         <div class="progress-track">
@@ -3491,8 +3557,8 @@
         </div>
 
         <div class="grid-2">
-          <button class="btn" id="reveal-prev" ${idx === 0 ? "disabled" : ""}>← اللي قبله</button>
-          <button class="btn btn-primary" id="reveal-next" ${idx + 1 >= pool.length ? "disabled" : ""}>اللي بعده →</button>
+          <button class="btn" id="reveal-prev" ${idx === 0 ? "disabled" : ""}>Previous</button>
+          <button class="btn btn-primary" id="reveal-next" ${idx + 1 >= pool.length ? "disabled" : ""}>Next</button>
         </div>
         <p class="small muted" style="text-align:center">بصمجة: كل سؤال بإجابته ظاهرة. مش بتحسب إجابات ومش بتدخل الرانك.</p>
       `;
@@ -3520,17 +3586,39 @@
 
       return `
         <div class="topbar">
-          <button class="tb" id="quit-quiz" aria-label="إنهاء الكويز"><span class="tb-ic">✕</span><span class="tb-label">خروج</span></button>
-          <div class="topbar-mid"><span class="topbar-note">سؤال ${toArabicDigits(idx + 1)} من ${toArabicDigits(total)}</span></div>
-          <div class="topbar-end">
+          <div class="topbar-start">
             <span class="tb tb-accent tb-stat">صح ${toArabicDigits(qz.correctCount)}</span>
+          </div>
+          <div class="topbar-mid">
+            <button class="tb" id="quiz-nav-toggle" type="button" aria-label="كل الأسئلة">
+              <span class="tb-ic">☰</span>
+              <span class="tb-label">${toArabicDigits(idx + 1)} / ${toArabicDigits(total)}</span>
+            </button>
+          </div>
+          <div class="topbar-end">
             ${renderThemeToggleBtn()}
+            <button class="tb" id="quit-quiz" aria-label="إنهاء الكويز"><span class="tb-ic">✕</span><span class="tb-label">خروج</span></button>
           </div>
         </div>
 
         <div class="progress-track">
           <div class="progress-fill" style="width:${pct}%"></div>
         </div>
+
+        ${ui.navOpen ? `
+        <div class="card stack-sm">
+          <div class="row-between">
+            <strong class="small">كل الأسئلة</strong>
+            <span class="small muted">دوس على رقم تروح له</span>
+          </div>
+          <div class="qnav-grid">
+            ${qz.questions.map((q, qi) => {
+              const r = qz.results ? qz.results[qi] : null;
+              const cls = r ? (r.isCorrect ? " correct" : " wrong") : "";
+              return `<button type="button" class="qnav-num${cls}${qi === idx ? " current" : ""}" data-qnav="${qi}">${toArabicDigits(qi + 1)}</button>`;
+            }).join("")}
+          </div>
+        </div>` : ""}
 
         ${hasRealItemImage(current.item) ? `
         <div class="lesion-frame">
@@ -3552,7 +3640,6 @@
             <div class="stack-sm">
               <div class="small" style="color:var(--warn)">السؤال ده بيتعرض بس ومش محسوب في الدرجة.</div>
               ${current.item.answer ? `<div class="small" style="color:var(--accent);font-weight:700" dir="auto">الإجابة في الملف: ${escapeHtml(current.item.answer)}</div>` : `<div class="small muted">الملف المحلول مش فيه إجابة محددة للسؤال ده.</div>`}
-              <button class="btn btn-primary" id="quiz-next-btn">${idx + 1 < total ? "السؤال اللي بعده ←" : "عرض النتيجة ←"}</button>
             </div>
           ` : qMode === "mcq" ? `
             <div class="stack-sm">
@@ -3578,9 +3665,6 @@
                   ${current.item.desc && !qz.withDesc ? `<div class="small" style="margin-bottom:4px">الوصف الصح: <span class="ltr">${escapeHtml(current.item.desc)}</span></div>` : ""}
                   ${fb.phrase ? `<div>${escapeHtml(fb.phrase)}</div>` : ""}
                 </div>
-                <button class="btn btn-primary" id="quiz-next-btn">
-                  ${idx + 1 < total ? "السؤال اللي بعده ←" : "عرض النتيجة ←"}
-                </button>
               </div>
             ` : ""}
           ` : `
@@ -3615,15 +3699,16 @@
                   ${!fb.isCorrect && fb.phrase ? `<div style="margin-bottom:4px">${escapeHtml(fb.phrase)}</div>` : ""}
                   <div class="small muted">${escapeHtml(fb.reason)}</div>
                 </div>
-                ${!fb.isCorrect ? `
-                  <button class="btn btn-primary" id="quiz-next-btn">
-                    ${idx + 1 < total ? "السؤال اللي بعده ←" : "عرض النتيجة ←"}
-                  </button>
-                ` : ""}
+
               ` : `<p class="small muted">بتكتب الإجابة بنفسك من غير ما تشوف الاختيارات. التصحيح بيقبل غلطة حرفية بسيطة، لكن إجابة تانية خالص بتتحسب غلط.</p>`}
             </div>
           `}
           ${(() => { const __side = `${current.counted ? "" : `<span class="badge" style="border-color:var(--warn);color:var(--warn);align-self:flex-start">مش محسوب في الدرجة</span>`}${fb ? doctorConfirmBlock(current.item) : ""}`; return __side.trim() ? `<div class="q-side">${__side}</div>` : ""; })()}
+        </div>
+
+        <div class="grid-2" style="margin-top:10px">
+          <button class="btn" id="quiz-prev" type="button" ${idx === 0 ? "disabled" : ""}>Previous</button>
+          <button class="btn btn-primary" id="quiz-next" type="button">${idx + 1 < total ? "Next" : "Show result"}</button>
         </div>
       `;
     }
@@ -3631,10 +3716,15 @@
     function bindQuizEvents() {
       document.getElementById("quit-quiz").onclick = () => requestQuizExit("exit-button");
 
-      const nextBtn = document.getElementById("quiz-next-btn");
-      if (nextBtn) {
-        nextBtn.onclick = () => advanceQuiz();
-      }
+      const prevBtn = document.getElementById("quiz-prev");
+      if (prevBtn) prevBtn.onclick = () => quizGoTo(ui.quiz.index - 1);
+      const nextBtn = document.getElementById("quiz-next");
+      if (nextBtn) nextBtn.onclick = () => advanceQuiz();
+      const navToggle = document.getElementById("quiz-nav-toggle");
+      if (navToggle) navToggle.onclick = () => { ui.navOpen = !ui.navOpen; render(); };
+      document.querySelectorAll("[data-qnav]").forEach(btn => {
+        btn.onclick = () => quizGoTo(Number(btn.getAttribute("data-qnav")));
+      });
 
       if (questionModeFor(ui.quiz) === "mcq") {
         document.querySelectorAll("[data-opt]").forEach(btn => {
