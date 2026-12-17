@@ -6164,18 +6164,35 @@
       }
     }
 
-    async function enablePushFor(user) {
-      const reg = await getPushRegistration();
-      if (!reg || !reg.pushManager) return { ok: false, reason: "unsupported" };
+    /* Chrome only shows its permission prompt while the page still has user
+       activation, and every await throws that activation away. So the tap
+       handler starts the request synchronously and passes the promise in
+       here; nothing is awaited before it. */
+    function requestPushPermission() {
+      if (!window.Notification) return null;
+      if (Notification.permission !== "default") return null;
+      try {
+        return Notification.requestPermission();
+      } catch (e) {
+        return null;
+      }
+    }
+
+    async function enablePushFor(user, permissionPromise) {
       let permission = Notification.permission;
       if (permission === "default") {
-        try {
-          permission = await Notification.requestPermission();
-        } catch (e) {
-          permission = "denied";
+        if (permissionPromise) {
+          try {
+            permission = await permissionPromise;
+          } catch (e) {
+            permission = Notification.permission;
+          }
         }
+        if (permission === "default") return { ok: false, reason: "default" };
       }
       if (permission !== "granted") return { ok: false, reason: permission };
+      const reg = await getPushRegistration();
+      if (!reg || !reg.pushManager) return { ok: false, reason: "unsupported" };
       let sub = await reg.pushManager.getSubscription();
       if (!sub) {
         sub = await reg.pushManager.subscribe({
@@ -6252,13 +6269,17 @@
         label: "شغّل التنبيهات",
         run: async () => {
           btn.disabled = true;
+          /* first statement in the tap, before any await: the gesture is still
+             live here, which is the only moment Chrome lets us ask */
+          const permissionPromise = requestPushPermission();
           try {
-            const res = await enablePushFor(user);
+            const res = await enablePushFor(user, permissionPromise);
             if (res.ok) {
               toast("التنبيهات اشتغلت على الجهاز ده ✓");
               reportDeviceStatus(user, true).catch(() => {});
             }
             else if (res.reason === "denied") toast("المتصفح رفض الإذن. تقدر تفتحه من إعدادات الموقع.");
+            else if (res.reason === "default") toast("الإذن لسه معلّق. دوس «شغّل التنبيهات» تاني واختار «السماح».");
             else if (res.reason === "save_failed") toast("الإذن اتاخد بس مش قدرنا نحفظ الاشتراك. جرب تاني.");
             else toast("التنبيهات مش متاحة على المتصفح ده.");
           } catch (e) {
