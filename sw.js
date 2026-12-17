@@ -14,7 +14,7 @@
  *
  * Bump VERSION when the shell files change; old caches are dropped on activate.
  */
-const VERSION = "v2";
+const VERSION = "v3";
 const SHELL_CACHE = "ospe-shell-" + VERSION;
 const BANK_CACHE = "ospe-bank-" + VERSION;
 const MEDIA_CACHE = "ospe-media-" + VERSION;
@@ -30,7 +30,8 @@ const SHELL_FILES = [
   "./icons/icon-maskable-192.png",
   "./icons/icon-maskable-512.png",
   "./icons/apple-touch-icon-180.png",
-  "./icons/favicon-32.png"
+  "./icons/favicon-32.png",
+  "./icons/badge-96.png"
 ];
 const BANK_URL = "./questions.json";
 
@@ -291,11 +292,18 @@ self.addEventListener("push", (event) => {
   }
   const title = (payload && payload.title) || "كويز الجلدية";
   const body = (payload && payload.body) || "";
+  /* Absolute URLs built from the registration scope: a relative path here is
+     resolved against the worker's own URL, and a push shown from a different
+     base (or an installed app with a different scope) then points at nothing
+     and the phone draws a placeholder instead of our icon. */
+  const scope = self.registration.scope;
+  const iconUrl = new URL("icons/icon-192.png", scope).href;
+  const badgeUrl = new URL("icons/badge-96.png", scope).href;
   event.waitUntil(Promise.all([
     self.registration.showNotification(title, {
       body: body,
-      icon: "./icons/icon-192.png",
-      badge: "./icons/icon-192.png",
+      icon: iconUrl,
+      badge: badgeUrl,
       dir: "rtl",
       lang: "ar",
       tag: "ospe-push",
