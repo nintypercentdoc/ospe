@@ -6163,6 +6163,7 @@
     const PUSH_EVENTS_COL = "pushEvents";
     const PUSH_OWNER_KEYS_COL = "pushOwnerKeys";
     const PUSH_TRUST_COL = "pushTrust";
+    const PUSH_NAMES_COL = "pushDeviceNames";
     /* the sender publishes its trusted set every few minutes; a document older
        than this says nothing about the current set, so the tab shows unknown */
     const PUSH_TRUST_MAX_AGE_MS = 45 * 60 * 1000;
@@ -6564,6 +6565,22 @@
       return out;
     }
 
+    /* Per-device display names, keyed by the device's key id, so the owner can
+       tell two phones apart instead of reading the same platform twice. */
+    async function loadDeviceNames() {
+      const out = new Map();
+      try {
+        const snap = await getDocs(cloudCol(PUSH_NAMES_COL));
+        let found = null;
+        snap.forEach(d => { if (d.id === "main") found = d.data() || {}; });
+        const names = found && found.names;
+        if (names && typeof names === "object") {
+          Object.keys(names).forEach(k => out.set(String(k), String(names[k] || "")));
+        }
+      } catch (e) {}
+      return out;
+    }
+
     async function listOwnerDevices() {
       const out = [];
       try {
@@ -6625,9 +6642,17 @@
       }
       const permission = ("Notification" in window) ? Notification.permission : "unsupported";
       const subscribed = Boolean(sub) && permission === "granted";
+      let myKeyId = "";
+      try {
+        const pair = await loadPushSigningKey();
+        if (pair && pair.publicKey) myKeyId = await pushKeyId(pair.publicKey);
+      } catch (e) {
+        myKeyId = "";
+      }
       const status = {
         nameKey: normalizeName(user.name),
         name: user.name,
+        keyId: myKeyId,
         platform: pushDeviceLabel(),
         installed: Boolean(pwa.installed),
         permission: permission,
@@ -6679,15 +6704,19 @@
         return;
       }
 
+      const deviceNameMap = await loadDeviceNames();
       const byName = new Map();
       devices.forEach(d => {
         const key = d.nameKey || "";
         if (!key) return;
-        const cur = byName.get(key) || { installed: false, subscribed: false, permission: "", lastSeenAt: 0, stoppedAt: 0, stopReason: "" };
+        const cur = byName.get(key) || { installed: false, subscribed: false, permission: "", lastSeenAt: 0, stoppedAt: 0, stopReason: "", labels: [] };
         cur.installed = cur.installed || Boolean(d.installed);
         cur.subscribed = cur.subscribed || Boolean(d.subscribed);
         cur.permission = cur.permission || d.permission || "";
         cur.lastSeenAt = Math.max(cur.lastSeenAt, Number(d.lastSeenAt) || 0);
+        if (!cur.labels) cur.labels = [];
+        const devLabel = deviceNameMap.get(String(d.keyId || "")) || d.platform || "جهاز";
+        if (cur.labels.indexOf(devLabel) === -1) cur.labels.push(devLabel);
         const stoppedAt = Number(d.stoppedAt) || 0;
         if (stoppedAt > Number(cur.stoppedAt || 0)) {
           cur.stoppedAt = stoppedAt;
@@ -6710,7 +6739,7 @@
         const notes = st.subscribed ? "شغالة" : (stopped ? "وقفت" : (st.permission === "denied" ? "مقفولة" : "لأ"));
         return `
           <div style="display:grid;grid-template-columns:1fr 58px 70px 88px;gap:4px;align-items:center;padding:5px 0;border-bottom:1px solid var(--border)">
-            <span class="small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(u.name)}${stopped ? `<span class="muted" style="font-size:0.66rem"> · وقفت ${escapeHtml(formatDateTime(Number(st.stoppedAt)))}</span>` : ""}</span>
+            <span class="small" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escapeHtml(u.name)}${stopped ? `<span class="muted" style="font-size:0.66rem"> · وقفت ${escapeHtml(formatDateTime(Number(st.stoppedAt)))}</span>` : ""}${(st.labels && st.labels.length > 1) ? `<span class="muted" style="font-size:0.66rem"> · ${escapeHtml(st.labels.join(" · "))}</span>` : ""}</span>
             <span class="small mono" style="text-align:center;color:${st.installed ? "var(--accent)" : "var(--text-muted)"}">${st.installed ? "أيوه" : "لأ"}</span>
             <span class="small mono" style="text-align:center;color:${st.subscribed ? "var(--accent)" : "var(--text-muted)"}">${notes}</span>
             <span class="small mono muted" style="text-align:center">${st.lastSeenAt ? escapeHtml(formatDateTime(st.lastSeenAt)) : "—"}</span>
@@ -6855,6 +6884,7 @@
       if (!box) return;
       const myId = await pushKeyId(pair.publicKey);
       const devices = await listOwnerDevices();
+      const deviceNames = await loadDeviceNames();
       const trust = await loadPushTrust();
       const knownTrusted = id => trust.fresh && trust.trusted.has(id);
       const trusted = knownTrusted(myId);
@@ -6870,7 +6900,7 @@
         return `
           <div class="row-between small" style="padding:6px 0;border-top:1px solid var(--border)">
             <div style="min-width:0">
-              <div style="font-weight:700">${escapeHtml(d.label || "جهاز")}${d.id === myId ? " (الجهاز ده)" : ""}</div>
+              <div style="font-weight:700">${escapeHtml(deviceNames.get(d.id) || d.label || "جهاز")}${d.id === myId ? " (الجهاز ده)" : ""}</div>
               <div class="muted mono" style="font-size:0.68rem">${escapeHtml(d.id)} · ${d.addedAt ? escapeHtml(formatDateTime(Number(d.addedAt))) : ""}</div>
             </div>
             <div class="row" style="gap:6px">
