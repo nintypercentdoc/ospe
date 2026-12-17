@@ -6,8 +6,10 @@
  * pushSubs, marks each message as sent and deletes subscriptions the push
  * service reports as gone.
  *
- * Nothing is sent when OWNER_PUBLIC_KEY is unset: that is the owner's signing
- * key, enrolled once from his device. Until it is set this job is a no-op.
+ * Nothing is sent when no owner key is configured: those are the owner's
+ * signing keys, enrolled from his devices. Until at least one is set this job
+ * is a no-op. OWNER_PUBLIC_KEY takes one key; OWNER_PUBLIC_KEYS takes a comma
+ * or space separated list; every key in either is trusted the same way.
  */
 const crypto = require("crypto");
 const webpush = require("web-push");
@@ -18,7 +20,20 @@ const APP_ID = process.env.APP_ID || "derma-visual-quiz-v1";
 const ROOT = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents/artifacts/${APP_ID}/public/data`;
 const VAPID_PUBLIC = (process.env.VAPID_PUBLIC_KEY || "").trim();
 const VAPID_PRIVATE = (process.env.VAPID_PRIVATE_KEY || "").trim();
-const OWNER_PUBLIC_KEY = (process.env.OWNER_PUBLIC_KEY || "").trim();
+/* Every configured key is a root the sender trusts, so a device can be
+   enrolled by listing its key here instead of walking the
+   approve-from-another-device flow. */
+function parseKeyList(...values) {
+  const out = [];
+  for (const value of values) {
+    for (const part of String(value || "").split(/[\s,]+/)) {
+      const key = part.trim();
+      if (key && !out.includes(key)) out.push(key);
+    }
+  }
+  return out;
+}
+const OWNER_PUBLIC_KEYS = parseKeyList(process.env.OWNER_PUBLIC_KEY, process.env.OWNER_PUBLIC_KEYS);
 const MAX_ITEMS = Number(process.env.MAX_ITEMS || 10);
 const MAX_SUBS = Number(process.env.MAX_SUBS || 1000);
 const DRY_RUN = process.env.DRY_RUN === "1";
@@ -240,9 +255,9 @@ async function loadOwnerKeys(token) {
 }
 
 /* ids that may send: root plus every approved device that is not revoked */
-function trustedKeyIds(rootPublicKey, records) {
-  const rootId = keyIdOf(rootPublicKey);
-  let valid = new Map([[rootId, rootPublicKey]]);
+function trustedKeyIds(rootPublicKeys, records) {
+  const roots = new Map(rootPublicKeys.map((key) => [keyIdOf(key), key]));
+  let valid = new Map(roots);
   let revoked = new Set();
 
   for (let pass = 0; pass < 5; pass++) {
@@ -272,7 +287,7 @@ function trustedKeyIds(rootPublicKey, records) {
     }
     if (!revokedNow) break;
     /* a revoked key must not keep the keys it approved: rebuild without it */
-    valid = new Map([[rootId, rootPublicKey]]);
+    valid = new Map(roots);
     for (const id of revoked) valid.delete(id);
   }
   for (const id of revoked) valid.delete(id);
@@ -282,7 +297,7 @@ function trustedKeyIds(rootPublicKey, records) {
 function ownerKeyObject(b64urlKey) {
   const raw = Buffer.from(b64urlKey, "base64url");
   if (raw.length !== 65 || raw[0] !== 4) {
-    throw new Error("OWNER_PUBLIC_KEY is not an uncompressed P-256 public key");
+    throw new Error("not an uncompressed P-256 public key");
   }
   return crypto.createPublicKey({
     key: {
@@ -310,11 +325,26 @@ async function main() {
     log("VAPID keys are missing; nothing to do");
     return;
   }
-  if (!OWNER_PUBLIC_KEY) {
-    log("OWNER_PUBLIC_KEY is not set, so no message can be verified; nothing will be sent");
+  if (!OWNER_PUBLIC_KEYS.length) {
+    log("no owner key is set (OWNER_PUBLIC_KEY or OWNER_PUBLIC_KEYS), so no message can be verified; nothing will be sent");
     return;
   }
-  const keyObject = ownerKeyObject(OWNER_PUBLIC_KEY);
+  /* a malformed key is skipped and named, so one bad value cannot stop the
+     other devices from sending */
+  const rootKeys = [];
+  for (const key of OWNER_PUBLIC_KEYS) {
+    try {
+      ownerKeyObject(key);
+      rootKeys.push(key);
+    } catch (err) {
+      log(`ignoring owner key ${keyIdOf(key)}: ${err.message}`);
+    }
+  }
+  if (!rootKeys.length) {
+    log("no usable owner key; nothing will be sent");
+    return;
+  }
+  log(`owner root keys: ${rootKeys.map((key) => keyIdOf(key)).join(", ")}`);
   webpush.setVapidDetails("mailto:agent@instinct.com", VAPID_PUBLIC, VAPID_PRIVATE);
 
   const token = await anonSignIn();
@@ -328,6 +358,13 @@ async function main() {
     return true;
   });
   log(`queue: ${queue.length} items, ${pending.length} pending`);
+
+  /* report the trusted set on every run, including the runs with nothing to
+     send, so a new key can be confirmed from the log alone */
+  const ownerKeys = await loadOwnerKeys(token);
+  const trusted = trustedKeyIds(rootKeys, ownerKeys);
+  log(`owner devices: ${trusted.valid.size} trusted, ${trusted.revoked.size} revoked`);
+
   if (!pending.length) return;
 
   const subs = (await listDocs("pushSubs", token))
@@ -354,10 +391,6 @@ async function main() {
     return true;
   });
   log(`subscriptions: ${subs.length} (${uniqueSubs.length} unique endpoints)`);
-
-  const ownerKeys = await loadOwnerKeys(token);
-  const trusted = trustedKeyIds(OWNER_PUBLIC_KEY, ownerKeys);
-  log(`owner devices: ${trusted.valid.size} trusted, ${trusted.revoked.size} revoked`);
 
   const dead = new Set();
 
