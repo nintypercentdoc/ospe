@@ -14,7 +14,7 @@
  *
  * Bump VERSION when the shell files change; old caches are dropped on activate.
  */
-const VERSION = "v4";
+const VERSION = "v5";
 const SHELL_CACHE = "ospe-shell-" + VERSION;
 const BANK_CACHE = "ospe-bank-" + VERSION;
 const MEDIA_CACHE = "ospe-media-" + VERSION;
@@ -312,7 +312,11 @@ self.addEventListener("push", (event) => {
       badge: badgeUrl,
       dir: "rtl",
       lang: "ar",
-      tag: "ospe-push",
+      /* one tag per message: with a shared tag each new notification replaces
+         the previous one, so two messages sent together left only the newest.
+         A unique tag keeps them side by side, and the fallback keeps it unique
+         even when a payload carries no id. */
+      tag: "ospe-" + ((payload && payload.msgId) ? String(payload.msgId) : "n" + Date.now()),
       renotify: true,
       data: {
         url: (payload && payload.url) || "./",
