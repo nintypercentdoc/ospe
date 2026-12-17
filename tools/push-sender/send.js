@@ -37,7 +37,7 @@ const OWNER_PUBLIC_KEYS = parseKeyList(process.env.OWNER_PUBLIC_KEY, process.env
 const MAX_ITEMS = Number(process.env.MAX_ITEMS || 10);
 const MAX_SUBS = Number(process.env.MAX_SUBS || 1000);
 const DRY_RUN = process.env.DRY_RUN === "1";
-const NOTIFICATION_TITLE = "شوااال الطب";
+const NOTIFICATION_TITLE = "كويز الجلدية";
 
 function log(...args) {
   console.log(new Date().toISOString(), ...args);

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <title>شوااال الطب</title>
+  <title>Derma Visual Quiz</title>
   <!-- installable app: manifest, icons, and the small install-button script -->
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#000000" />
@@ -1841,7 +1841,7 @@
       return {
         version: SCHEMA_VERSION,
         ownerName: "",
-        siteTitle: "شوااال الطب",
+        siteTitle: "Derma Visual Quiz",
         siteSubtitle: "كويز صور الجلدية · الدفعة",
         welcomeText: DEFAULT_WELCOME_TEXT,
         defaultTheme: "dark",
@@ -5340,7 +5340,7 @@
         }
 
         document.getElementById("save-welcome-btn").onclick = () => {
-          store.siteTitle = document.getElementById("adm-site-title").value.trim() || "شوااال الطب";
+          store.siteTitle = document.getElementById("adm-site-title").value.trim() || "Derma Visual Quiz";
           store.siteSubtitle = document.getElementById("adm-site-sub").value.trim();
           store.welcomeText = document.getElementById("adm-welcome-text").value;
           saveStore(true, false);
