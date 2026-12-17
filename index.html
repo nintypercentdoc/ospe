@@ -6269,7 +6269,9 @@
           savePushSubscription(user, fresh).catch(() => {});
           reportDeviceStatus(user, true).catch(() => {});
           toast("التنبيهات اشتغلت على الجهاز ده ✓");
-          show("شغالة ✓", "هيوصلك تنبيه على الجهاز ده لما المالك يبعت حاجة.", null);
+          /* draw the row again from the top: this pass may have lost the row
+             to a redraw that started while the subscription was being made */
+          await bindPushOptIn(user);
           return;
         }
       }
