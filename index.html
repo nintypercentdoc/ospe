@@ -1907,11 +1907,11 @@
       };
     }
 
-    /* Builds up to 2026-12-12 seeded the bank from this file, so a browser that
-       already visited still holds those questions in localStorage. Drop that
-       cached copy once per browser; whatever the owner uploads afterwards is
-       kept normally. */
-    const BANK_PURGE_KEY = "derma_vq_bank_purged_2026_12_12";
+    /* A browser that visited while a bank was stored keeps those questions in
+       localStorage, and an admin device can push that copy back to the cloud.
+       Drop the cached copy once per browser whenever the bank is emptied on
+       purpose; whatever the owner uploads afterwards is kept normally. */
+    const BANK_PURGE_KEY = "derma_vq_bank_purged_2026_12_17";
 
     function loadStore() {
       const raw = safeGetStorage(STORAGE_KEY);

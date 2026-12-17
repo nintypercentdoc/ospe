@@ -3,8 +3,8 @@
  * What it does:
  *   - keeps the app shell (index.html, this page's own files, the icons) so the
  *     site opens with no connection;
- *   - keeps one copy of the question bank (questions.json) so the quiz still
- *     has questions offline;
+ *   - keeps a copy of the bank file while one exists in the repo; there is
+ *     none right now, so nothing is cached and the bank comes from the cloud;
  *   - NEVER answers with that copy while the network is reachable. The bank is
  *     fetched from the network on every load, and the stored copy is only a
  *     fallback when the request actually fails. If the server answers with an
@@ -14,7 +14,7 @@
  *
  * Bump VERSION when the shell files change; old caches are dropped on activate.
  */
-const VERSION = "v5";
+const VERSION = "v6";
 const SHELL_CACHE = "ospe-shell-" + VERSION;
 const BANK_CACHE = "ospe-bank-" + VERSION;
 const MEDIA_CACHE = "ospe-media-" + VERSION;
