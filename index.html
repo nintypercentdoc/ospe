@@ -3592,7 +3592,8 @@
           <div class="topbar-mid">
             <button class="tb" id="quiz-nav-toggle" type="button" aria-label="كل الأسئلة">
               <span class="tb-ic">☰</span>
-              <span class="tb-label">${toArabicDigits(idx + 1)} / ${toArabicDigits(total)}</span>
+              <!-- not .tb-label: that class is hidden on phones, and the number is the point -->
+              <span class="topbar-note" style="color:var(--text);font-weight:700">${toArabicDigits(idx + 1)} / ${toArabicDigits(total)}</span>
             </button>
           </div>
           <div class="topbar-end">
