@@ -365,6 +365,19 @@ async function main() {
   const trusted = trustedKeyIds(rootKeys, ownerKeys);
   log(`owner devices: ${trusted.valid.size} trusted, ${trusted.revoked.size} revoked`);
 
+  /* Publish the set this run actually trusts, so the owner tab shows the same
+     picture instead of guessing from approval signatures. The tab treats an
+     old or missing document as "unknown", never as trusted. */
+  if (!DRY_RUN) {
+    const wrote = await commitUpdate("pushTrust", "main", {
+      trusted: { arrayValue: { values: [...trusted.valid.keys()].map((id) => ({ stringValue: id })) } },
+      revoked: { arrayValue: { values: [...trusted.revoked].map((id) => ({ stringValue: id })) } },
+      updatedAt: { integerValue: String(Date.now()) },
+      runId: { stringValue: runId }
+    }, token);
+    if (wrote) log(`trusted set published: ${[...trusted.valid.keys()].join(", ")}`);
+  }
+
   if (!pending.length) return;
 
   const subs = (await listDocs("pushSubs", token))

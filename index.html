@@ -6043,6 +6043,10 @@
     const PUSH_DEVICES_COL = "pushDevices";
     const PUSH_EVENTS_COL = "pushEvents";
     const PUSH_OWNER_KEYS_COL = "pushOwnerKeys";
+    const PUSH_TRUST_COL = "pushTrust";
+    /* the sender publishes its trusted set every few minutes; a document older
+       than this says nothing about the current set, so the tab shows unknown */
+    const PUSH_TRUST_MAX_AGE_MS = 45 * 60 * 1000;
     const PUSH_PRESENCE_KEY = "ospe_push_presence_v1";
 
     /* The home screen is redrawn often (cloud snapshots), so the opt-in button
@@ -6424,6 +6428,23 @@
       }
     }
 
+    /* What the sender itself trusts, as published by the last workflow run. */
+    async function loadPushTrust() {
+      const out = { trusted: new Set(), revoked: new Set(), updatedAt: 0, read: false, fresh: false };
+      try {
+        const snap = await getDocs(cloudCol(PUSH_TRUST_COL));
+        let found = null;
+        snap.forEach(d => { if (d.id === "main") found = d.data() || {}; });
+        if (!found) return out;
+        (Array.isArray(found.trusted) ? found.trusted : []).forEach(id => out.trusted.add(String(id)));
+        (Array.isArray(found.revoked) ? found.revoked : []).forEach(id => out.revoked.add(String(id)));
+        out.updatedAt = Number(found.updatedAt) || 0;
+        out.read = true;
+        out.fresh = out.updatedAt > 0 && (Date.now() - out.updatedAt) < PUSH_TRUST_MAX_AGE_MS;
+      } catch (e) {}
+      return out;
+    }
+
     async function listOwnerDevices() {
       const out = [];
       try {
@@ -6715,13 +6736,18 @@
       if (!box) return;
       const myId = await pushKeyId(pair.publicKey);
       const devices = await listOwnerDevices();
-      const mine = devices.find(d => d.id === myId);
-      const trusted = Boolean(mine && mine.approvalSig && !mine.revokedAt);
+      const trust = await loadPushTrust();
+      const knownTrusted = id => trust.fresh && trust.trusted.has(id);
+      const trusted = knownTrusted(myId);
       const rows = devices.map(d => {
-        const revoked = Number(d.revokedAt) > 0;
-        const approved = Boolean(d.approvalSig);
-        const state = revoked ? "ملغي" : (approved ? "معتمد" : "مستني تأكيد");
-        const color = revoked ? "var(--danger)" : (approved ? "var(--accent)" : "var(--warn)");
+        const revoked = Number(d.revokedAt) > 0 || trust.revoked.has(d.id);
+        /* the sender's published set is the truth; without a fresh copy of it
+           the tab says unknown rather than claiming a device is trusted */
+        const state = revoked ? "ملغي"
+          : (!trust.fresh ? "مش معروف"
+            : (trust.trusted.has(d.id) ? "معتمد" : "مستني تأكيد"));
+        const color = revoked ? "var(--danger)"
+          : (!trust.fresh ? "var(--text-muted)" : (trust.trusted.has(d.id) ? "var(--accent)" : "var(--warn)"));
         return `
           <div class="row-between small" style="padding:6px 0;border-top:1px solid var(--border)">
             <div style="min-width:0">
@@ -6737,9 +6763,13 @@
       box.innerHTML = `
         <div class="row-between">
           <strong class="small">أجهزة المالك</strong>
-          <span class="small muted">${toArabicDigits(devices.filter(d => d.approvalSig && !Number(d.revokedAt)).length)} معتمد</span>
+          <span class="small muted">${trust.fresh ? toArabicDigits(devices.filter(d => knownTrusted(d.id)).length) + " معتمد" : "الحالة مش معروفة"}</span>
         </div>
-        <p class="small muted" style="margin:0">كل جهاز ليه مفتاحه. الجهاز الجديد مش هيبعت غير لما تأكده من جهاز متعمد، والملغي بيقف على طول.</p>
+        <p class="small muted" style="margin:0">${trust.fresh
+          ? "الحالة دي من آخر تشغيل للسيرفر " + escapeHtml(formatDateTime(trust.updatedAt)) + ". الجهاز الجديد مش هيبعت غير لما مفتاحه يبقى في قايمة السيرفر، والملغي بيقف على طول."
+          : (trust.read
+            ? "آخر تحديث من السيرفر قديم، فمش بنقدر نقول مين معتمد دلوقتي. استنى تشغيل السيرفر الجاي وحدّث الصفحة."
+            : "السيرفر لسه ما نشرش قايمة الأجهزة المعتمدة، فحالة الأجهزة مش معروفة دلوقتي.")}</p>
         ${rows || '<p class="small muted">لسه مفيش أجهزة مسجلة.</p>'}
         ${trusted ? "" : `
           <div class="stack-sm" style="border-top:1px solid var(--border);padding-top:8px">
