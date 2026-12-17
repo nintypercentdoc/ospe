@@ -1450,7 +1450,10 @@
        the section heading it was printed under, and whether it sits inside
        Dr. Shihab's file. The page loads it on boot; the old cloud/localStorage
        key stays only as a fallback for a browser that cannot fetch the file. */
-    const BANK_URL = "questions.json";
+    /* There is no bank file in the repository any more: the bank the students
+       read lives in Firestore and is uploaded from the owner's file. Keeping
+       this empty is what stops the old file from seeding anything back. */
+    const BANK_URL = "";
     const SHIHAB_LABEL = "أسئلة د شهاب";
     const LECTURE_LABEL = "باقي المحاضرة";
     let BANK_ITEMS = [];
@@ -1791,6 +1794,11 @@
     }
 
     async function loadBankFile() {
+      if (!BANK_URL) {
+        bankFromFile = false;
+        bankError = "";
+        return;
+      }
       try {
         const res = await fetch(BANK_URL, { cache: "no-store" });
         if (!res.ok) throw new Error("HTTP " + res.status);
@@ -2058,6 +2066,10 @@
 
     /* Owner-only safety net: put questions.json back over the stored bank. */
     async function restoreBankFromFile() {
+      if (!BANK_URL) {
+        toast("مفيش ملف أسئلة في الريبو — ارفع ملفك من خانة الأسئلة.");
+        return false;
+      }
       const before = unlockedItems.length;
       await loadBankFile();
       if (!bankFromFile) {
