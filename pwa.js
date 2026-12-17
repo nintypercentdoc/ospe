@@ -61,18 +61,18 @@
   }
 
   /* ---------- the button ---------- */
-
-  function buildButton() {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.id = INSTALL_BTN_ID;
-    btn.className = "tb tb-accent";
-    btn.title = canPrompt()
-      ? "ثبّت الموقع كتطبيق على جهازك"
-      : "إضافة الموقع للشاشة الرئيسية";
-    btn.innerHTML = '<span class="tb-ic">\u2B07\uFE0F</span><span class="tb-label">تثبيت</span>';
-    btn.addEventListener("click", onInstallClick);
-    return btn;
+  /* The button lives in the page (home screen, next to the mistakes review), so
+     this only shows or hides it and handles the tap. A listener on the document
+     survives the app redrawing the home screen. */
+  function sync() {
+    const btn = document.getElementById(INSTALL_BTN_ID);
+    if (!btn) return;
+    if (!shouldShow()) {
+      btn.style.display = "none";
+      return;
+    }
+    btn.style.display = "";
+    btn.title = canPrompt() ? "ثبّت الموقع كتطبيق على جهازك" : "إضافة الموقع للشاشة الرئيسية";
   }
 
   async function onInstallClick() {
@@ -84,7 +84,7 @@
         await ev.prompt();
         await ev.userChoice;
       } catch (err) {
-        /* the browser may refuse the prompt; the appinstalled event decides */
+        /* the browser may refuse the prompt; appinstalled decides the rest */
       }
       sync();
       return;
@@ -92,18 +92,12 @@
     showIosHint();
   }
 
-  /* Mount into the top bar of whatever screen the app is showing. */
-  function sync() {
-    const end = document.querySelector("#app .topbar .topbar-end");
-    const existing = document.getElementById(INSTALL_BTN_ID);
-    if (!end || !shouldShow()) {
-      if (existing) existing.remove();
-      return;
-    }
-    if (existing && existing.parentElement === end) return;
-    if (existing) existing.remove();
-    end.insertBefore(buildButton(), end.firstChild);
-  }
+  document.addEventListener("click", function (event) {
+    const target = event.target;
+    if (!target || !target.closest) return;
+    if (!target.closest("#" + INSTALL_BTN_ID)) return;
+    onInstallClick();
+  });
 
   /* ---------- the iPhone / iPad explanation ---------- */
 
