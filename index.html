@@ -3677,7 +3677,7 @@
             </div>
           ` : `<div class="small muted">السؤال مكتوب في الملف من غير اختيارات، وده نصه زي ما هو.</div>`}
           ${(it.answer && (!it.options || !it.options.length)) ? `<div class="card card-tight" style="background:var(--accent-dim);border-color:var(--accent)"><div class="small" style="color:var(--accent);font-weight:700" dir="auto">الإجابة في الملف: ${escapeHtml(it.answer)}</div></div>` : ""}
-          ${(() => { const __side = `${conflictBlock(it)}${doctorConfirmBlock(it)}${itemHasAnswer(it) ? "" : `<div class="card card-tight" style="background:var(--surface-2);border-color:var(--warn)"><div class="small" style="color:var(--warn)">الملف المحلول مش فيه إجابة محددة للسؤال ده — بيتقرا بس ومش بيتحسب في أي نتيجة.</div></div>`}${(it.notes && it.notes.length) ? `<div class="small muted" dir="auto">${escapeHtml(it.notes.join(" · "))}</div>` : ""}`; return __side.trim() ? `<div class="q-side">${__side}</div>` : ""; })()}
+          ${(() => { const __side = `${conflictBlock(it)}${doctorConfirmBlock(it)}${(itemHasAnswer(it) || ANSWER_CONFLICTS[it.id]) ? "" : `<div class="card card-tight" style="background:var(--surface-2);border-color:var(--warn)"><div class="small" style="color:var(--warn)">الملف المحلول مش فيه إجابة محددة للسؤال ده — بيتقرا بس ومش بيتحسب في أي نتيجة.</div></div>`}${(it.notes && it.notes.length) ? `<div class="small muted" dir="auto">${escapeHtml(it.notes.join(" · "))}</div>` : ""}`; return __side.trim() ? `<div class="q-side">${__side}</div>` : ""; })()}
         </div>
 
         <div class="grid-2">
