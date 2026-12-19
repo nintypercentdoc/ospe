@@ -3187,10 +3187,10 @@
                     <strong>${LECTURE_LABEL}</strong>
                     <span class="mono lec-sub">${toArabicDigits(lecStats.total)} سؤال</span>
                   </button>
-                  <button class="lecture-item ${activePool() === shiKey ? "active" : ""}" data-pool="${escapeHtml(shiKey)}">
+                  ${shiStats.total > 0 ? `<button class="lecture-item ${activePool() === shiKey ? "active" : ""}" data-pool="${escapeHtml(shiKey)}">
                     <strong>${SHIHAB_LABEL}</strong>
                     <span class="mono lec-sub">${toArabicDigits(shiStats.total)} سؤال</span>
-                  </button>
+                  </button>` : ""}
                 </div>
               </div>`;
           }).join("")}</div>
