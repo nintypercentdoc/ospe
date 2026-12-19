@@ -1736,9 +1736,11 @@
 
     function poolKeys() {
       const keys = [];
+      const mohTotal = unlockedItems.filter(it => itemSource(it) === "mohamed").length;
       lectureNames().forEach(lec => {
         keys.push(poolKeyFor(lec, "lecture"));
         keys.push(poolKeyFor(lec, "shihab"));
+        if (mohTotal > 0 && RADIOLOGY_LECTURES.includes(lec)) keys.push(poolKeyFor(lec, "mohamed"));
       });
       return keys;
     }
@@ -1754,6 +1756,7 @@
       const k = String(key || "");
       if (!k) return "";
       if (k === "ALL") return "امتحان كل الأسئلة (قديم)";
+      if (k.startsWith("M:")) return MOHAMED_SECTION;
       return k.slice(2) + " — " + (k.startsWith("S:") ? SHIHAB_LABEL : LECTURE_LABEL);
     }
 
