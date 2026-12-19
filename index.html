@@ -1456,6 +1456,7 @@
     const BANK_URL = "";
     const SHIHAB_LABEL = "أسئلة د شهاب";
     const MOHAMED_SECTION = "ملف الاسئلة بتاع دكتور محمد";
+    const MOHAMED_POOL_KEY = "M:__file";
     const RADIOLOGY_LECTURES = ["CNS & Spine Imaging","Head & Neck Imaging","MSK Imaging","Urogenital Imaging","Breast Imaging","GIT Imaging"];
     const LECTURE_LABEL = "باقي المحاضرة";
     let BANK_ITEMS = [];
@@ -1656,7 +1657,8 @@
     }
 
     function poolKeyFor(lecture, source) {
-      return (source === "shihab" ? "S:" : source === "mohamed" ? "M:" : "L:") + lecture;
+      if (source === "mohamed") return MOHAMED_POOL_KEY;
+      return (source === "shihab" ? "S:" : "L:") + lecture;
     }
 
     /* A pool is one of the two entries each lecture appears as, or "ALL": every
@@ -1716,7 +1718,7 @@
     /* A rank pool is one lecture's own questions (never Shihab's, never a
        combined total). The rank records the first attempt in each pool. */
     function isRankPool(key) {
-      return /^L:/.test(String(key || ""));
+      return /^(L|M):/.test(String(key || ""));
     }
 
     /* Shihab's set for a lecture. Never ranked, never in a lecture table: it
@@ -1740,7 +1742,7 @@
       lectureNames().forEach(lec => {
         keys.push(poolKeyFor(lec, "lecture"));
         keys.push(poolKeyFor(lec, "shihab"));
-        if (mohTotal > 0 && RADIOLOGY_LECTURES.includes(lec)) keys.push(poolKeyFor(lec, "mohamed"));
+        if (mohTotal > 0 && RADIOLOGY_LECTURES.includes(lec) && keys.indexOf(MOHAMED_POOL_KEY) < 0) keys.push(MOHAMED_POOL_KEY);
       });
       return keys;
     }
@@ -1750,6 +1752,12 @@
       if (ui.pool && keys.indexOf(ui.pool) >= 0) return ui.pool;
       const first = lectureNames()[0];
       return first ? poolKeyFor(first, "lecture") : "";
+    }
+
+    function poolShortName(key) {
+      const s = String(key || "");
+      if (s.startsWith("M:")) return MOHAMED_SECTION;
+      return s.slice(2);
     }
 
     function poolDisplayName(key) {
@@ -2893,7 +2901,7 @@
           name: user.name,
           lecture: qz.lecture,
           poolKey: qz.lecture,
-          lectureName: String(qz.lecture).slice(2),
+          lectureName: poolShortName(qz.lecture),
           mode: qz.mode,
           score,
           total: scoredTotal,
@@ -4285,7 +4293,7 @@
       const lectureTotal = rankKeys.length;
       const pills = `<button class="tab-pill ${overall ? "active" : ""}" data-rank-pool="">الكل (بالعدد)</button>` +
         rankKeys.map(k => `
-        <button class="tab-pill ${k === currentKey ? "active" : ""}" data-rank-pool="${escapeHtml(k)}">${escapeHtml(String(k).slice(2))}</button>`).join("");
+        <button class="tab-pill ${k === currentKey ? "active" : ""}" data-rank-pool="${escapeHtml(k)}">${escapeHtml(k.startsWith("M:") ? MOHAMED_SECTION : String(k).slice(2))}</button>`).join("");
 
       return `
         <div class="topbar">
@@ -4313,7 +4321,7 @@
           </div>
 
           ${sorted.length === 0 ? `
-            <div class="card"><p class="muted">${overall ? "محدش دخل الرانك لسه." : `محدش دخل رانك ${escapeHtml(String(currentKey).slice(2))} لسه.`}</p></div>
+            <div class="card"><p class="muted">${overall ? "محدش دخل الرانك لسه." : `محدش دخل رانك ${escapeHtml(poolShortName(currentKey))} لسه.`}</p></div>
           ` : `
             ${renderPodiumCard(currentKey)}
             ${renderHonoraryCard(currentKey)}
