@@ -1457,7 +1457,7 @@
     const SHIHAB_LABEL = "أسئلة د شهاب";
     const MOHAMED_SECTION = "ملف الاسئلة بتاع دكتور محمد";
     const MOHAMED_POOL_KEY = "M:__file";
-    const RADIOLOGY_LECTURES = ["CNS & Spine Imaging","Head & Neck Imaging","MSK Imaging","Urogenital Imaging","Breast Imaging","GIT Imaging"];
+    const RADIOLOGY_LECTURES = ["CNS & Spine Imaging","MSK Imaging","Urogenital Imaging","GIT Imaging"];
     const LECTURE_LABEL = "باقي المحاضرة";
     let BANK_ITEMS = [];
     let bankFromFile = false;
@@ -1657,7 +1657,7 @@
     }
 
     function poolKeyFor(lecture, source) {
-      if (source === "mohamed") return MOHAMED_POOL_KEY;
+      if (source === "mohamed") return "M:" + lecture;
       return (source === "shihab" ? "S:" : "L:") + lecture;
     }
 
@@ -1665,7 +1665,7 @@
        lecture question, never Shihab's, which is what the rank records. */
     function poolOf(key) {
       if (!key || key === "ALL") return unlockedItems.filter(it => itemSource(it) === "lecture");
-      if (key.startsWith("M:")) return unlockedItems.filter(it => itemSource(it) === "mohamed");
+      if (key.startsWith("M:")) return unlockedItems.filter(it => it.lecture === key.slice(2) && itemSource(it) === "mohamed");
       const lec = key.slice(2);
       const want = key.startsWith("S:") ? "shihab" : "lecture";
       return unlockedItems.filter(it => it.lecture === lec && itemSource(it) === want);
@@ -1742,7 +1742,7 @@
       lectureNames().forEach(lec => {
         keys.push(poolKeyFor(lec, "lecture"));
         keys.push(poolKeyFor(lec, "shihab"));
-        if (mohTotal > 0 && RADIOLOGY_LECTURES.includes(lec) && keys.indexOf(MOHAMED_POOL_KEY) < 0) keys.push(MOHAMED_POOL_KEY);
+        if (mohTotal > 0 && RADIOLOGY_LECTURES.includes(lec) && poolOf(poolKeyFor(lec, "mohamed")).length) keys.push(poolKeyFor(lec, "mohamed"));
       });
       return keys;
     }
@@ -3442,7 +3442,7 @@
             const lecStats = poolStats(lecKey);
             const shiStats = poolStats(shiKey);
             const mohStats = poolStats(mohKey);
-            const showMoh = mohStats.total > 0 && RADIOLOGY_LECTURES.includes(lec);
+            const showMoh = mohStats.total > 0;
             return `
               <div class="lec-block">
                 <div class="lec-block-title ltr">${escapeHtml(lec)}</div>
