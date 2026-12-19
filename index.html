@@ -1455,6 +1455,8 @@
        this empty is what stops the old file from seeding anything back. */
     const BANK_URL = "";
     const SHIHAB_LABEL = "أسئلة د شهاب";
+    const MOHAMED_SECTION = "ملف الاسئلة بتاع دكتور محمد";
+    const RADIOLOGY_LECTURES = ["CNS & Spine Imaging","Head & Neck Imaging","MSK Imaging","Urogenital Imaging","Breast Imaging","GIT Imaging","Kidney Function Tests & Electrolytes"];
     const LECTURE_LABEL = "باقي المحاضرة";
     let BANK_ITEMS = [];
     let bankFromFile = false;
@@ -1628,7 +1630,9 @@
     }
 
     function itemSource(it) {
-      return it && it.source === "shihab" ? "shihab" : "lecture";
+      if (it && it.source === "shihab") return "shihab";
+      if (it && it.source === "mohamed") return "mohamed";
+      return "lecture";
     }
 
     function itemHasAnswer(it) {
@@ -1646,19 +1650,20 @@
     function lectureNames() {
       const seen = [];
       unlockedItems.forEach(it => {
-        if (it && it.lecture && !seen.includes(it.lecture)) seen.push(it.lecture);
+        if (it && it.lecture && it.lecture !== MOHAMED_SECTION && !seen.includes(it.lecture)) seen.push(it.lecture);
       });
       return seen;
     }
 
     function poolKeyFor(lecture, source) {
-      return (source === "shihab" ? "S:" : "L:") + lecture;
+      return (source === "shihab" ? "S:" : source === "mohamed" ? "M:" : "L:") + lecture;
     }
 
     /* A pool is one of the two entries each lecture appears as, or "ALL": every
        lecture question, never Shihab's, which is what the rank records. */
     function poolOf(key) {
       if (!key || key === "ALL") return unlockedItems.filter(it => itemSource(it) === "lecture");
+      if (key.startsWith("M:")) return unlockedItems.filter(it => itemSource(it) === "mohamed");
       const lec = key.slice(2);
       const want = key.startsWith("S:") ? "shihab" : "lecture";
       return unlockedItems.filter(it => it.lecture === lec && itemSource(it) === want);
@@ -1666,6 +1671,7 @@
 
     function poolLabel(key) {
       if (!key || key === "ALL") return "كل الأسئلة (بدون شهاب)";
+      if (key.startsWith("M:")) return MOHAMED_SECTION;
       return key.slice(2) + " — " + (key.startsWith("S:") ? SHIHAB_LABEL : LECTURE_LABEL);
     }
 
@@ -3421,8 +3427,11 @@
           <div class="lec-list">${lectures.map(lec => {
             const lecKey = poolKeyFor(lec, "lecture");
             const shiKey = poolKeyFor(lec, "shihab");
+            const mohKey = poolKeyFor(lec, "mohamed");
             const lecStats = poolStats(lecKey);
             const shiStats = poolStats(shiKey);
+            const mohStats = poolStats(mohKey);
+            const showMoh = mohStats.total > 0 && RADIOLOGY_LECTURES.includes(lec);
             return `
               <div class="lec-block">
                 <div class="lec-block-title ltr">${escapeHtml(lec)}</div>
@@ -3434,6 +3443,10 @@
                   ${shiStats.total > 0 ? `<button class="lecture-item ${activePool() === shiKey ? "active" : ""}" data-pool="${escapeHtml(shiKey)}">
                     <strong>${SHIHAB_LABEL}</strong>
                     <span class="mono lec-sub">${toArabicDigits(shiStats.total)} سؤال</span>
+                  </button>` : ""}
+                  ${showMoh ? `<button class="lecture-item ${activePool() === mohKey ? "active" : ""}" data-pool="${escapeHtml(mohKey)}">
+                    <strong>${MOHAMED_SECTION}</strong>
+                    <span class="mono lec-sub">${toArabicDigits(mohStats.total)} سؤال</span>
                   </button>` : ""}
                 </div>
               </div>`;
