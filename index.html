@@ -3590,6 +3590,7 @@
             <span class="small muted ltr" style="white-space:nowrap">${escapeHtml(it.lecture)}${it.pdfPage ? ` · p.${it.pdfPage}` : ""}</span>
           </div>
           <div class="q-stem" dir="auto">${escapeHtml(it.stem || "")}</div>
+          ${hasRealItemImage(it) ? `<img src="${escapeHtml(it.img)}" alt="" loading="lazy" style="width:100%;max-height:340px;object-fit:contain;border-radius:10px;background:#000" />` : ""}
           ${it.options && it.options.length ? `
             <div class="stack-sm">
               ${it.options.map((o, oi) => {
