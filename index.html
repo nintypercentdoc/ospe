@@ -7004,7 +7004,8 @@
       const ownerSignedIn = Boolean(owner && OWNER_UID && owner.uid === OWNER_UID);
       const myKeyTrusted = knownTrusted(myId);
       const myAccountTrusted = ownerSignedIn;
-      const isTrusted = d => Number(d.revokedAt) === 0 && !trust.revoked.has(d.id)
+      const isRevokedRow = d => Number(d.revokedAt) > 0 || trust.revoked.has(d.id);
+      const isTrusted = d => !isRevokedRow(d)
         && (knownTrusted(d.id) || (d.id === myId && myAccountTrusted));
       const trustedCount = devices.filter(isTrusted).length;
       const rows = devices.map(d => {
@@ -7016,7 +7017,8 @@
         const state = revoked ? "ملغي"
           : (!trust.fresh ? "مش معروف"
             : (knownTrusted(d.id) ? "معتمد"
-              : ((d.id === myId && myAccountTrusted) ? "معتمد بحساب المالك" : "مستني تأكيد")));
+              : ((d.id === myId && myAccountTrusted) ? "معتمد بحساب المالك"
+                : ((d.id === myId) ? "مش مسجّل بالحساب" : "مستني تأكيد"))));
         const color = revoked ? "var(--danger)"
           : (!trust.fresh ? "var(--text-muted)"
             : ((knownTrusted(d.id) || (d.id === myId && myAccountTrusted)) ? "var(--accent)" : "var(--warn)"));
@@ -7028,6 +7030,7 @@
               <div style="font-weight:700">${escapeHtml(deviceNames.get(d.id) || d.label || "جهاز")}${d.id === myId ? " (الجهاز ده)" : ""}</div>
               <div class="muted mono" style="font-size:0.68rem">${escapeHtml(d.id)} · ${d.addedAt ? escapeHtml(formatDateTime(Number(d.addedAt))) : ""}</div>
               ${(revoked && !trust.revoked.has(d.id) && knownTrusted(d.id)) ? `<div class="small" style="color:var(--warn)">الإلغاء لسه ما اتقبلش من السيرفر — بيتعمل من جهاز مفتاحه معتمد.</div>` : ""}
+              ${(d.id === myId && !myKeyTrusted && !myAccountTrusted && !revoked) ? `<div class="small" style="color:var(--warn)">سجّل دخول بحساب المالك فوق عشان الجهاز ده يبعت.</div>` : ""}
             </div>
             <div class="row" style="gap:6px">
               <span class="small mono" style="color:${color}">${state}</span>
