@@ -42,9 +42,13 @@ function parseKeyList(...values) {
   return out;
 }
 const OWNER_PUBLIC_KEYS = parseKeyList(process.env.OWNER_PUBLIC_KEY, process.env.OWNER_PUBLIC_KEYS);
-/* uid of the owner's Firebase Auth account (Authentication → Users in the
-   Firebase console, also shown on the site's admin tab once he signs in). */
-const OWNER_UID = (process.env.OWNER_UID || "").trim();
+/* ==== the owner's notification account ===================================
+   Hardcoded on purpose: there is no repository variable to create. This is the
+   uid of the owner's Firebase Auth account (Firebase console → Authentication →
+   Users; the site's admin tab shows the same uid once he signs in). A queue item
+   whose createdByUid equals this is accepted even with no device signature.
+   While it is empty, only device signatures are accepted. */
+const OWNER_UID = "";
 const MAX_ITEMS = Number(process.env.MAX_ITEMS || 10);
 const MAX_SUBS = Number(process.env.MAX_SUBS || 1000);
 const DRY_RUN = process.env.DRY_RUN === "1";
