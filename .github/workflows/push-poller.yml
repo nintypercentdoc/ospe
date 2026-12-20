@@ -7,6 +7,11 @@ name: Push poller
 # workflow; the schedule below only restarts the chain if it ever dies.
 on:
   workflow_dispatch:
+    inputs:
+      max_minutes:
+        description: "Minutes this run polls before handing over"
+        required: false
+        default: "345"
   schedule:
     - cron: "23 */6 * * *"
 
@@ -41,6 +46,6 @@ jobs:
           OWNER_PUBLIC_KEY: ${{ vars.OWNER_PUBLIC_KEY }}
           OWNER_PUBLIC_KEYS: ${{ vars.OWNER_PUBLIC_KEYS }}
           POLL_SECONDS: "12"
-          POLL_MAX_MINUTES: "345"
+          POLL_MAX_MINUTES: ${{ github.event.inputs.max_minutes || '345' }}
           GITHUB_TOKEN: ${{ github.token }}
         run: node poll.js
