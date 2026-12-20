@@ -1,36 +1,97 @@
 rules_version = '2';
-
-// Derma Visual Quiz — Firestore rules for the nms-derma-quiz project.
-//
-// The site signs every visitor in anonymously before it reads or writes, so
-// request.auth != null is the normal state for a student, and the answer key,
-// results, appeals and the notification collections all live under the one
-// document artifacts/{appId}/public/data.
-//
-// The only restriction added here is on notifications: a new pushQueue item may
-// be created only by the owner's Firebase Auth account. The sender (a GitHub
-// Action signed in anonymously) still has to update queued items and write
-// receipts, so update and delete stay open to any signed-in user.
-//
-// Paste this whole file into Firebase console → Firestore Database → Rules,
-// replacing everything there, after swapping PASTE_OWNER_UID_HERE for the uid
-// of the owner's account (Authentication → Users). Then press Publish.
-
 service cloud.firestore {
-  match /databases/{database}/documents {
-
-    function isOwner() {
-      return request.auth != null && request.auth.uid == 'PASTE_OWNER_UID_HERE';
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn() && exists(/databases/$(db)/documents/admins/$(request.auth.uid));
     }
+    function cfg() { return get(/databases/$(db)/documents/meta/config).data; }
 
-    match /artifacts/{appId}/public/data/{col}/{docId} {
-      allow read: if request.auth != null;
 
-      // A notification can only be put in the queue by the owner's account.
-      allow create: if request.auth != null
-                    && (col != 'pushQueue' || isOwner());
-
-      allow update, delete: if request.auth != null;
+    match /admins/{uid} {
+      allow read: if signedIn();
+      allow create: if signedIn() && request.auth.uid == uid
+        && (!exists(/databases/$(db)/documents/meta/setup) || isAdmin());
+      allow update, delete: if isAdmin();
+    }
+    match /meta/{doc} {
+      allow read: if signedIn();
+      allow create: if signedIn() && !exists(/databases/$(db)/documents/meta/setup);
+      allow update, delete: if isAdmin();
+    }
+    match /roster/{slug} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+    match /key/{qid} {
+      allow read: if isAdmin() || (signedIn() &&
+        exists(/databases/$(db)/documents/submissions/$(request.auth.uid)));
+      allow write: if isAdmin();
+    }
+    match /names/{slug} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid','name','salt','pass'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.name is string
+        && exists(/databases/$(db)/documents/roster/$(slug));
+      allow update: if isAdmin()
+        || (signedIn()
+            && resource.data.uid == request.auth.uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['salt','pass']));
+      allow delete: if isAdmin();
+    }
+    match /submissions/{uid} {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['name','slug','answers','n','v','mode','kind','createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 1
+        && request.resource.data.answers is map
+        && request.resource.data.n == request.resource.data.answers.size()
+        && (request.resource.data.kind == 'mcq' || request.resource.data.kind == 'written')
+        && request.resource.data.n == cfg().count
+        && exists(/databases/$(db)/documents/roster/$(request.resource.data.slug))
+        && get(/databases/$(db)/documents/names/$(request.resource.data.slug)).data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+    match /appeals/{aid} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid','name','slug','qid','their','note','status','createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'open'
+        && request.resource.data.qid is string
+        && request.resource.data.qid.size() > 0
+        && request.resource.data.their is string
+        && request.resource.data.their.size() <= 200
+        && request.resource.data.note is string
+        && request.resource.data.note.size() <= 600
+        && exists(/databases/$(db)/documents/submissions/$(request.auth.uid))
+        && request.resource.data.createdAt == request.time;
+      allow read: if isAdmin();
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','ruledAt']);
+      allow delete: if isAdmin();
+    }
+    match /results/{slug} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+        match /artifacts/{appId}/public/data/{col}/{rest=**} {
+      allow read: if signedIn();
+      // A notification may only be created by the owner's Firebase Auth account.
+      // Everything else under the app's data keeps today's behaviour, and the
+      // anonymous sender can still mark items sent (update) and clear dead ones.
+      allow create: if signedIn() && (col != 'pushQueue' || request.auth.uid == 'brGj5wRWEaPMSql6Lv8vc8Ta3OL2');
+      // The sender only marks an item sent through these fields; nothing that
+      // decides what gets delivered (text, target, createdAt, sig, keyId,
+      // createdByUid) may change after the item exists.
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['status','claimedAt','claimer','sentAt','sent','failed','retries','error']);
+      allow delete: if signedIn();
     }
   }
 }
