@@ -39,4 +39,7 @@ jobs:
           # devices as a comma separated list in OWNER_PUBLIC_KEYS
           OWNER_PUBLIC_KEY: ${{ vars.OWNER_PUBLIC_KEY }}
           OWNER_PUBLIC_KEYS: ${{ vars.OWNER_PUBLIC_KEYS }}
+          # uid of the owner's Firebase Auth account; a queue item written by
+          # that account is accepted even when no device key signed it
+          OWNER_UID: ${{ vars.OWNER_UID }}
         run: node send.js

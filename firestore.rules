@@ -1,0 +1,36 @@
+rules_version = '2';
+
+// Derma Visual Quiz — Firestore rules for the nms-derma-quiz project.
+//
+// The site signs every visitor in anonymously before it reads or writes, so
+// request.auth != null is the normal state for a student, and the answer key,
+// results, appeals and the notification collections all live under the one
+// document artifacts/{appId}/public/data.
+//
+// The only restriction added here is on notifications: a new pushQueue item may
+// be created only by the owner's Firebase Auth account. The sender (a GitHub
+// Action signed in anonymously) still has to update queued items and write
+// receipts, so update and delete stay open to any signed-in user.
+//
+// Paste this whole file into Firebase console → Firestore Database → Rules,
+// replacing everything there, after swapping PASTE_OWNER_UID_HERE for the uid
+// of the owner's account (Authentication → Users). Then press Publish.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner() {
+      return request.auth != null && request.auth.uid == 'PASTE_OWNER_UID_HERE';
+    }
+
+    match /artifacts/{appId}/public/data/{col}/{docId} {
+      allow read: if request.auth != null;
+
+      // A notification can only be put in the queue by the owner's account.
+      allow create: if request.auth != null
+                    && (col != 'pushQueue' || isOwner());
+
+      allow update, delete: if request.auth != null;
+    }
+  }
+}

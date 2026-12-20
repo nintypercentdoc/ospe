@@ -1,10 +1,18 @@
 "use strict";
 /* Sends the quiz site's queued notifications.
  *
- * Reads the pushQueue collection, keeps only messages signed by the owner's
- * device, delivers them over Web Push to the matching subscriptions in
- * pushSubs, marks each message as sent and deletes subscriptions the push
- * service reports as gone.
+ * Reads the pushQueue collection, keeps only messages the owner is behind,
+ * delivers them over Web Push to the matching subscriptions in pushSubs, marks
+ * each message as sent and deletes subscriptions the push service reports as
+ * gone.
+ *
+ * A message is the owner's when either
+ *   - it carries createdByUid equal to OWNER_UID (the owner's Firebase Auth
+ *     account, which the site signs in to for the composer), or
+ *   - it is signed by a trusted owner device (the original path: OWNER_PUBLIC_KEY
+ *     / OWNER_PUBLIC_KEYS plus keys approved from an already-trusted device).
+ * Both are accepted, so the device path keeps working for anything already
+ * queued while new messages can come from any browser the owner signs in on.
  *
  * Nothing is sent when no owner key is configured: those are the owner's
  * signing keys, enrolled from his devices. Until at least one is set this job
@@ -34,6 +42,9 @@ function parseKeyList(...values) {
   return out;
 }
 const OWNER_PUBLIC_KEYS = parseKeyList(process.env.OWNER_PUBLIC_KEY, process.env.OWNER_PUBLIC_KEYS);
+/* uid of the owner's Firebase Auth account (Authentication → Users in the
+   Firebase console, also shown on the site's admin tab once he signs in). */
+const OWNER_UID = (process.env.OWNER_UID || "").trim();
 const MAX_ITEMS = Number(process.env.MAX_ITEMS || 10);
 const MAX_SUBS = Number(process.env.MAX_SUBS || 1000);
 const DRY_RUN = process.env.DRY_RUN === "1";
@@ -325,10 +336,11 @@ async function main() {
     log("VAPID keys are missing; nothing to do");
     return;
   }
-  if (!OWNER_PUBLIC_KEYS.length) {
-    log("no owner key is set (OWNER_PUBLIC_KEY or OWNER_PUBLIC_KEYS), so no message can be verified; nothing will be sent");
+  if (!OWNER_PUBLIC_KEYS.length && !OWNER_UID) {
+    log("neither OWNER_UID nor an owner key is set (OWNER_PUBLIC_KEY or OWNER_PUBLIC_KEYS), so no message can be attributed to the owner; nothing will be sent");
     return;
   }
+  log(OWNER_UID ? `owner account uid is configured (${OWNER_UID.slice(0, 6)}…)` : "no owner account uid; device keys only");
   /* a malformed key is skipped and named, so one bad value cannot stop the
      other devices from sending */
   const rootKeys = [];
@@ -340,8 +352,8 @@ async function main() {
       log(`ignoring owner key ${keyIdOf(key)}: ${err.message}`);
     }
   }
-  if (!rootKeys.length) {
-    log("no usable owner key; nothing will be sent");
+  if (!rootKeys.length && !OWNER_UID) {
+    log("no usable owner key and no owner account uid; nothing will be sent");
     return;
   }
   log(`owner root keys: ${rootKeys.map((key) => keyIdOf(key)).join(", ")}`);
@@ -416,12 +428,16 @@ async function main() {
       keyId: str(doc.fields.keyId)
     };
 
+    const createdByUid = str(doc.fields.createdByUid);
     const signerKey = item.keyId ? trusted.valid.get(item.keyId) : null;
-    if (!item.text || !item.createdAt || !signerKey || !signatureIsValid(item, signerKey)) {
-      log(`dropping queue item ${doc.id}: not signed by a trusted owner device`);
+    const signedByTrustedDevice = Boolean(signerKey) && signatureIsValid(item, signerKey);
+    const fromOwnerAccount = Boolean(OWNER_UID) && createdByUid === OWNER_UID;
+    if (!item.text || !item.createdAt || !(signedByTrustedDevice || fromOwnerAccount)) {
+      log(`dropping queue item ${doc.id}: neither written by the owner account nor signed by a trusted owner device`);
       if (!DRY_RUN) await deleteDoc("pushQueue", doc.id, token);
       continue;
     }
+    log(`accepting ${doc.id} (${fromOwnerAccount ? "owner account" : "trusted device key"})`);
 
     if (!DRY_RUN && !(await claimItem(doc, token, runId))) continue;
 

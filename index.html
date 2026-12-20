@@ -1145,6 +1145,9 @@
     const getAuth = FB_AUTH ? FB_AUTH.getAuth : null;
     const signInAnonymously = FB_AUTH ? FB_AUTH.signInAnonymously : null;
     const signInWithCustomToken = FB_AUTH ? FB_AUTH.signInWithCustomToken : null;
+    const signInWithEmailAndPassword = FB_AUTH ? FB_AUTH.signInWithEmailAndPassword : null;
+    const createUserWithEmailAndPassword = FB_AUTH ? FB_AUTH.createUserWithEmailAndPassword : null;
+    const signOutFirebase = FB_AUTH ? FB_AUTH.signOut : null;
     const getFirestore = FB_DB ? FB_DB.getFirestore : null;
     const doc = FB_DB ? FB_DB.doc : null;
     const getDoc = FB_DB ? FB_DB.getDoc : null;
@@ -6169,6 +6172,16 @@
     const PUSH_OWNER_KEYS_COL = "pushOwnerKeys";
     const PUSH_TRUST_COL = "pushTrust";
     const PUSH_NAMES_COL = "pushDeviceNames";
+    /* The owner's notification account: a real Firebase Auth user (email and
+       password), not one of the site's name records. A queue item the sender
+       accepts is either signed by a trusted owner device or written by the
+       account whose uid matches OWNER_UID in the sender's config, so sending
+       works from any browser the owner signs in on. Fill OWNER_UID in after
+       the account exists (the admin tab shows the uid); while it is empty the
+       account path still signs in and stamps createdByUid, and the device-key
+       signature keeps working exactly as before. */
+    const OWNER_UID = "";
+    const OWNER_AUTH_APP = "ospe-owner-auth";
     /* the sender publishes its trusted set every few minutes; a document older
        than this says nothing about the current set, so the tab shows unknown */
     const PUSH_TRUST_MAX_AGE_MS = 45 * 60 * 1000;
@@ -6595,6 +6608,51 @@
       return out.sort((a, b) => (Number(a.addedAt) || 0) - (Number(b.addedAt) || 0));
     }
 
+    /* --- the owner's notification account ---------------------------------
+       A second Firebase app, so signing in as the owner never disturbs the
+       anonymous session the rest of the site syncs with: cloud.uid keeps its
+       value, the queue write simply travels with the owner's token. */
+    let ownerApp = null, ownerAuth = null, ownerDb = null;
+
+    async function ensureOwnerAuth() {
+      if (ownerAuth) return ownerAuth;
+      if (!FB_APP || !getAuth) return null;
+      try {
+        const apps = FB_APP.getApps ? FB_APP.getApps() : [];
+        ownerApp = apps.find(a => a.name === OWNER_AUTH_APP) || FB_APP.initializeApp(FIREBASE_CONFIG, OWNER_AUTH_APP);
+      } catch (e) {
+        return null;
+      }
+      ownerAuth = getAuth(ownerApp);
+      ownerDb = getFirestore ? getFirestore(ownerApp) : null;
+      try { if (ownerAuth.authStateReady) await ownerAuth.authStateReady(); } catch (e) {}
+      return ownerAuth;
+    }
+
+    function ownerAccount() {
+      const u = ownerAuth && ownerAuth.currentUser;
+      return u ? { uid: u.uid, email: u.email || "" } : null;
+    }
+
+    async function ownerAccountSignIn(email, password, create) {
+      const auth = await ensureOwnerAuth();
+      if (!auth || !signInWithEmailAndPassword) return { ok: false, error: "auth-unavailable" };
+      try {
+        const cred = create
+          ? await createUserWithEmailAndPassword(auth, email, password)
+          : await signInWithEmailAndPassword(auth, email, password);
+        return { ok: true, uid: cred.user.uid, email: cred.user.email || "" };
+      } catch (e) {
+        return { ok: false, error: String((e && e.code) || "failed") };
+      }
+    }
+
+    async function ownerAccountSignOut() {
+      const auth = await ensureOwnerAuth();
+      if (!auth || !signOutFirebase) return false;
+      try { await signOutFirebase(auth); return true; } catch (e) { return false; }
+    }
+
     async function queuePushMessage(user, text, target) {
       const clean = String(text || "").trim();
       if (!clean) {
@@ -6615,17 +6673,26 @@
       const sig = await signPushMessage(pair, canonical);
       const keyId = await pushKeyId(pair.publicKey);
       const id = "q_" + createdAt.toString(36) + "_" + Math.random().toString(36).slice(2, 8);
+      /* The owner's account is what makes a message trustworthy once the
+         security rules are in place; the device signature stays on the item so
+         the older path keeps working for anything already queued. */
+      const owner = ownerAccount();
+      const fields = {
+        text: clean,
+        target,
+        createdAt,
+        sig,
+        status: "queued",
+        by: normalizeName(user.name),
+        keyId: keyId,
+        keyHint: pair.publicKey.slice(-10)
+      };
+      if (owner) fields.createdByUid = owner.uid;
       try {
-        await setDoc(cloudDoc(PUSH_QUEUE_COL, id), {
-          text: clean,
-          target,
-          createdAt,
-          sig,
-          status: "queued",
-          by: normalizeName(user.name),
-          keyId: keyId,
-          keyHint: pair.publicKey.slice(-10)
-        });
+        const ref = (owner && ownerDb)
+          ? doc(ownerDb, "artifacts", APP_ID, "public", "data", PUSH_QUEUE_COL, id)
+          : cloudDoc(PUSH_QUEUE_COL, id);
+        await setDoc(ref, fields);
         return true;
       } catch (e) {
         toast("مش قدرنا نحط التنبيه في الطابور. جرب تاني.");
@@ -6796,7 +6863,27 @@
         <div class="card stack">
           <div>
             <h3>التنبيهات</h3>
-            <p class="small muted" style="margin:0">ابعت تنبيه لطالب واحد أو للكل. الرسالة بتخرج من السيرفر كل ٥ دقايق تقريبًا، ومفيش حد تاني يقدر يبعت لأن كل رسالة لازم تتوقّع بمفتاح جهاز مسجّل.</p>
+            <p class="small muted" style="margin:0">ابعت تنبيه لطالب واحد أو للكل. الرسالة بتخرج من السيرفر كل ٥ دقايق تقريبًا. الإرسال بحساب المالك: سجّل دخول مرة واحدة على كل جهاز تبعته، والسيرفر بيقبل الرسالة لما تكون من الحساب ده أو موقّعة بمفتاح جهاز معتمد.</p>
+          </div>
+          <div class="card card-tight stack-sm" id="owner-auth-card">
+            <div class="row-between">
+              <strong class="small">حساب الإرسال</strong>
+              <span class="small muted" id="owner-auth-badge"></span>
+            </div>
+            <div class="small" id="owner-auth-state">جاري التحقق...</div>
+            <div class="stack-sm" id="owner-auth-form">
+              <input id="owner-email" type="email" class="ltr" autocomplete="username" placeholder="الإيميل" />
+              <input id="owner-pass" type="password" class="ltr" autocomplete="current-password" placeholder="الباسورد" />
+              <div class="row" style="gap:8px;flex-wrap:wrap">
+                <button class="btn btn-primary btn-sm" type="button" id="owner-signin">دخول</button>
+                <button class="btn btn-sm" type="button" id="owner-signup">إنشاء الحساب</button>
+                <button class="btn btn-sm" type="button" id="owner-signout">خروج</button>
+              </div>
+            </div>
+            <div class="row-between" id="owner-uid-row" style="gap:8px" hidden>
+              <input id="owner-uid" type="text" readonly class="mono" style="font-size:0.7rem" />
+              <button class="btn btn-sm" type="button" id="owner-uid-copy">انسخ</button>
+            </div>
           </div>
           <div id="push-key-box" class="stack-sm"></div>
           <div class="stack-sm" id="push-devices-box"></div>
@@ -6925,6 +7012,13 @@
             ? "آخر تحديث من السيرفر قديم، فمش بنقدر نقول مين معتمد دلوقتي. استنى تشغيل السيرفر الجاي وحدّث الصفحة."
             : "السيرفر لسه ما نشرش قايمة الأجهزة المعتمدة، فحالة الأجهزة مش معروفة دلوقتي.")}</p>
         ${rows || '<p class="small muted">لسه مفيش أجهزة مسجلة.</p>'}
+        <div class="stack-sm" style="border-top:1px solid var(--border);padding-top:8px">
+          <div class="small">ضيف جهاز تاني: خد مفتاحه من «مفتاح جهازك» على الجهاز الجديد، والصقه هنا على جهاز معتمد عشان يتأكد.</div>
+          <div class="row-between" style="gap:8px">
+            <input id="push-add-key" type="text" class="mono" placeholder="مفتاح الجهاز" style="font-size:0.68rem" />
+            <button class="btn btn-sm" type="button" id="push-add-device">أكّد الجهاز</button>
+          </div>
+        </div>
         ${trusted ? "" : `
           <div class="stack-sm" style="border-top:1px solid var(--border);padding-top:8px">
             <div class="small">الجهاز ده لسه مش متأكد. انسخ مفتاحه وحطه في جهاز تاني معتمد من خانة «ضيف جهاز».</div>
@@ -6987,8 +7081,82 @@
       return true;
     }
 
+    async function bindOwnerAuthCard() {
+      const stateEl = document.getElementById("owner-auth-state");
+      const badgeEl = document.getElementById("owner-auth-badge");
+      const uidRow = document.getElementById("owner-uid-row");
+      const uidEl = document.getElementById("owner-uid");
+      const emailEl = document.getElementById("owner-email");
+      const passEl = document.getElementById("owner-pass");
+      const signInBtn = document.getElementById("owner-signin");
+      const signUpBtn = document.getElementById("owner-signup");
+      const outBtn = document.getElementById("owner-signout");
+      if (!stateEl) return;
+
+      const paint = () => {
+        const owner = ownerAccount();
+        if (badgeEl) badgeEl.textContent = owner ? "مسجّل ✓" : "مش مسجّل";
+        if (uidRow) uidRow.hidden = !owner;
+        if (!owner) {
+          stateEl.textContent = "سجّل دخول بحساب المالك. بعد ما قواعد الأمان تتظبط، الإرسال مش هيشتغل من غير الحساب ده (مفتاح الجهاز بيفضل شغال لحد ساعتها).";
+          return;
+        }
+        if (uidEl) uidEl.value = owner.uid;
+        const who = owner.email || owner.uid;
+        stateEl.innerHTML = `داخل بحساب <span class="ltr">${escapeHtml(who)}</span>`
+          + (OWNER_UID
+            ? (owner.uid === OWNER_UID
+              ? " — ده حساب المالك ✓"
+              : " — الحساب ده مش المالك المظبوط، السيرفر هيرفض رسايله.")
+            : " — انسخ المعرّف اللي تحت وحطه في OWNER_UID في الكود وفي متغيرات المستودع.");
+      };
+
+      paint();
+      const auth = await ensureOwnerAuth();
+      if (!auth) {
+        stateEl.textContent = "مكتبة الحسابات مش محمّلة على الصفحة دي — الإرسال بمفتاح الجهاز بس.";
+        return;
+      }
+      if (FB_AUTH && FB_AUTH.onAuthStateChanged) FB_AUTH.onAuthStateChanged(auth, () => paint());
+
+      const doSign = async (create) => {
+        const email = String((emailEl && emailEl.value) || "").trim();
+        const pass = String((passEl && passEl.value) || "");
+        if (!email || !pass) { toast("اكتب الإيميل والباسورد."); return; }
+        const btn = create ? signUpBtn : signInBtn;
+        if (btn) btn.disabled = true;
+        const res = await ownerAccountSignIn(email, pass, create);
+        if (btn) btn.disabled = false;
+        if (!res.ok) {
+          const code = res.error;
+          toast(code === "auth/operation-not-allowed"
+            ? "تسجيل الدخول بالإيميل مش مفعّل في فايربيز — فعّله من Authentication ← Sign-in method ← Email/Password."
+            : (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found" || code === "auth/invalid-login-credentials"
+              ? "الإيميل أو الباسورد غلط."
+              : "مش قدرنا نسجّل الدخول (" + code + ")."));
+          return;
+        }
+        if (passEl) passEl.value = "";
+        toast(create ? "اتعمل الحساب ودخلنا بيه ✓" : "اتسجّل الدخول ✓");
+        paint();
+      };
+      if (signInBtn) signInBtn.onclick = () => doSign(false);
+      if (signUpBtn) signUpBtn.onclick = () => doSign(true);
+      if (outBtn) outBtn.onclick = async () => { await ownerAccountSignOut(); toast("اتسجّل الخروج."); paint(); };
+      const copyBtn = document.getElementById("owner-uid-copy");
+      if (copyBtn) copyBtn.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(uidEl ? uidEl.value : "");
+          toast("اتنسخ.");
+        } catch (e) {
+          if (uidEl) { uidEl.select(); toast("حدد النص وانسخه بإيدك."); }
+        }
+      };
+    }
+
     async function bindAdminPushEvents(user) {
       if (!isPrimaryUser(user)) return;
+      bindOwnerAuthCard();
       const keyBox = document.getElementById("push-key-box");
       const textEl = document.getElementById("push-text");
       const sendAll = document.getElementById("push-send-all");
@@ -7042,8 +7210,9 @@
       renderPushSubsList(user);
       renderPushStatus();
 
+      let pair = null;
       try {
-        const pair = await ensurePushSigningKey();
+        pair = await ensurePushSigningKey();
         await ensureOwnerDeviceDoc(pair);
         await renderOwnerDevices(pair);
       } catch (e) {
@@ -7054,6 +7223,7 @@
       const addBtn = document.getElementById("push-add-device");
       if (addBtn) {
         addBtn.onclick = async () => {
+          if (!pair) { toast("مفتاح الجهاز مش جاهز — حدّث الصفحة."); return; }
           addBtn.disabled = true;
           const ok = await approveOwnerDevice(pair, addInput ? addInput.value : "");
           addBtn.disabled = false;
