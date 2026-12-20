@@ -2297,6 +2297,18 @@
       return Boolean(user.isPrimary || (store.ownerName && normalizeName(user.name) === normalizeName(store.ownerName)));
     }
 
+    /* Notifications are the owner's alone: the one site account the site is
+       registered to (store.ownerName) that is also flagged primary. Every other
+       admin keeps the rest of the control panel and sees no التنبيهات tab, no
+       composer and no account card. The Firestore rule is the real gate; this
+       only keeps the UI out of everyone else's way. */
+    function isNotificationOwner(user) {
+      if (!user || !isPrimaryUser(user)) return false;
+      const owner = String(store.ownerName || "").trim();
+      if (!owner) return false;
+      return normalizeName(user.name) === normalizeName(owner);
+    }
+
     function isAdminUser(user) {
       if (!user) return false;
       return Boolean(isPrimaryUser(user) || user.isAdmin);
@@ -4393,6 +4405,9 @@
         ui.screen = "welcome";
         return "";
       }
+      /* a tab left selected from an owner session must not leave another admin
+         staring at an empty panel */
+      if (ui.adminTab === "push" && !isNotificationOwner(user)) ui.adminTab = "names";
       const tabs = [
         { id: "names", label: "الأسماء" },
         { id: "welcome", label: "الترحيب" },
@@ -4401,7 +4416,7 @@
         { id: "lectures", label: "المحاضرات" },
         { id: "appeals", label: `التظلمات (${toArabicDigits(store.appeals.filter(a => a.status === "pending").length)})` },
         { id: "exits", label: `طلبات الخروج (${toArabicDigits(pendingExitCount())})` },
-        ...(isPrimaryUser(user) ? [{ id: "push", label: "التنبيهات" }] : []),
+        ...(isNotificationOwner(user) ? [{ id: "push", label: "التنبيهات" }] : []),
         { id: "settings", label: "الإعدادات" }
       ];
 
@@ -4427,7 +4442,7 @@
         ${ui.adminTab === "lectures" ? renderAdminLecturesTab() : ""}
         ${ui.adminTab === "appeals" ? renderAdminAppealsTab(user) : ""}
         ${ui.adminTab === "exits" ? renderAdminExitsTab(user) : ""}
-        ${ui.adminTab === "push" && isPrimaryUser(user) ? renderAdminPushTab(user) : ""}
+        ${ui.adminTab === "push" && isNotificationOwner(user) ? renderAdminPushTab(user) : ""}
         ${ui.adminTab === "settings" ? renderAdminSettingsTab(user) : ""}
       `;
     }
@@ -6861,7 +6876,7 @@
     /* --- the owner-only admin tab --- */
 
     function renderAdminPushTab(user) {
-      if (!isPrimaryUser(user)) return "";
+      if (!isNotificationOwner(user)) return "";
       return `
         <div class="card stack">
           <div>
@@ -7158,7 +7173,7 @@
     }
 
     async function bindAdminPushEvents(user) {
-      if (!isPrimaryUser(user)) return;
+      if (!isNotificationOwner(user)) return;
       bindOwnerAuthCard();
       const keyBox = document.getElementById("push-key-box");
       const textEl = document.getElementById("push-text");
