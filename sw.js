@@ -14,7 +14,7 @@
  *
  * Bump VERSION when the shell files change; old caches are dropped on activate.
  */
-const VERSION = "v28";
+const VERSION = "v29";
 const SHELL_CACHE = "ospe-shell-" + VERSION;
 const BANK_CACHE = "ospe-bank-" + VERSION;
 const MEDIA_CACHE = "ospe-media-" + VERSION;

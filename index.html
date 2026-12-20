@@ -6997,32 +6997,48 @@
       const deviceNames = await loadDeviceNames();
       const trust = await loadPushTrust();
       const knownTrusted = id => trust.fresh && trust.trusted.has(id);
-      const trusted = knownTrusted(myId);
+      /* The device the owner is signed in on can send without its key being
+         approved, because the sender accepts anything written by his account.
+         Its key only matters for the older signature path. */
+      const owner = ownerAccount();
+      const ownerSignedIn = Boolean(owner && OWNER_UID && owner.uid === OWNER_UID);
+      const myKeyTrusted = knownTrusted(myId);
+      const myAccountTrusted = ownerSignedIn;
+      const isTrusted = d => Number(d.revokedAt) === 0 && !trust.revoked.has(d.id)
+        && (knownTrusted(d.id) || (d.id === myId && myAccountTrusted));
+      const trustedCount = devices.filter(isTrusted).length;
       const rows = devices.map(d => {
         const revoked = Number(d.revokedAt) > 0 || trust.revoked.has(d.id);
+        /* a revocation only counts once a trusted key signs it; the sender's
+           published set is the truth, so the row says when it has not landed */
         /* the sender's published set is the truth; without a fresh copy of it
            the tab says unknown rather than claiming a device is trusted */
         const state = revoked ? "ملغي"
           : (!trust.fresh ? "مش معروف"
-            : (trust.trusted.has(d.id) ? "معتمد" : "مستني تأكيد"));
+            : (knownTrusted(d.id) ? "معتمد"
+              : ((d.id === myId && myAccountTrusted) ? "معتمد بحساب المالك" : "مستني تأكيد")));
         const color = revoked ? "var(--danger)"
-          : (!trust.fresh ? "var(--text-muted)" : (trust.trusted.has(d.id) ? "var(--accent)" : "var(--warn)"));
+          : (!trust.fresh ? "var(--text-muted)"
+            : ((knownTrusted(d.id) || (d.id === myId && myAccountTrusted)) ? "var(--accent)" : "var(--warn)"));
+        /* only a key the sender already trusts can approve or revoke another */
+        const canRevoke = myKeyTrusted && !revoked && d.id !== myId;
         return `
           <div class="row-between small" style="padding:6px 0;border-top:1px solid var(--border)">
             <div style="min-width:0">
               <div style="font-weight:700">${escapeHtml(deviceNames.get(d.id) || d.label || "جهاز")}${d.id === myId ? " (الجهاز ده)" : ""}</div>
               <div class="muted mono" style="font-size:0.68rem">${escapeHtml(d.id)} · ${d.addedAt ? escapeHtml(formatDateTime(Number(d.addedAt))) : ""}</div>
+              ${(revoked && !trust.revoked.has(d.id) && knownTrusted(d.id)) ? `<div class="small" style="color:var(--warn)">الإلغاء لسه ما اتقبلش من السيرفر — بيتعمل من جهاز مفتاحه معتمد.</div>` : ""}
             </div>
             <div class="row" style="gap:6px">
               <span class="small mono" style="color:${color}">${state}</span>
-              ${(!revoked && d.id !== myId) ? `<button class="btn btn-sm" type="button" data-revoke-device="${escapeHtml(d.id)}" style="color:var(--danger)">إلغاء</button>` : ""}
+              ${canRevoke ? `<button class="btn btn-sm" type="button" data-revoke-device="${escapeHtml(d.id)}" style="color:var(--danger)">إلغاء</button>` : ""}
             </div>
           </div>`;
       }).join("");
       box.innerHTML = `
         <div class="row-between">
           <strong class="small">الأجهزة المسجّلة</strong>
-          <span class="small muted">${trust.fresh ? toArabicDigits(devices.filter(d => knownTrusted(d.id)).length) + " معتمد" : "الحالة مش معروفة"}</span>
+          <span class="small muted">${trust.fresh ? toArabicDigits(trustedCount) + " معتمد" : "الحالة مش معروفة"}</span>
         </div>
         <p class="small muted" style="margin:0">${trust.fresh
           ? "الحالة دي من آخر تشغيل للسيرفر " + escapeHtml(formatDateTime(trust.updatedAt)) + ". الجهاز الجديد مش هيبعت غير لما مفتاحه يبقى في قايمة السيرفر، والملغي بيقف على طول."
@@ -7037,9 +7053,9 @@
             <button class="btn btn-sm" type="button" id="push-add-device">أكّد الجهاز</button>
           </div>
         </div>
-        ${trusted ? "" : `
+        ${(myKeyTrusted || myAccountTrusted) ? "" : `
           <div class="stack-sm" style="border-top:1px solid var(--border);padding-top:8px">
-            <div class="small">الجهاز ده لسه مش متأكد. انسخ مفتاحه وحطه في جهاز تاني معتمد من خانة «ضيف جهاز».</div>
+            <div class="small">الجهاز ده لسه مش متأكد. انسخ مفتاحه وحطه في جهاز تاني معتمد من خانة «ضيف جهاز»، أو سجّل دخول بحساب المالك في كارت «حساب الإرسال» فوق.</div>
             <div class="row-between" style="gap:8px">
               <input id="push-my-key" type="text" readonly value="${escapeHtml(pair.publicKey)}" class="mono" style="font-size:0.68rem" />
               <button class="btn btn-sm" type="button" id="push-copy-mykey">انسخ</button>
@@ -7157,10 +7173,16 @@
         if (passEl) passEl.value = "";
         toast(create ? "اتعمل الحساب ودخلنا بيه ✓" : "اتسجّل الدخول ✓");
         paint();
+        try { renderOwnerDevices(await ensurePushSigningKey()); } catch (e) {}
       };
       if (signInBtn) signInBtn.onclick = () => doSign(false);
       if (signUpBtn) signUpBtn.onclick = () => doSign(true);
-      if (outBtn) outBtn.onclick = async () => { await ownerAccountSignOut(); toast("اتسجّل الخروج."); paint(); };
+      if (outBtn) outBtn.onclick = async () => {
+        await ownerAccountSignOut();
+        toast("اتسجّل الخروج.");
+        paint();
+        try { renderOwnerDevices(await ensurePushSigningKey()); } catch (e) {}
+      };
       const copyBtn = document.getElementById("owner-uid-copy");
       if (copyBtn) copyBtn.onclick = async () => {
         try {
@@ -7175,6 +7197,9 @@
     async function bindAdminPushEvents(user) {
       if (!isNotificationOwner(user)) return;
       bindOwnerAuthCard();
+      /* resolve the owner session first: the device rows say whether this
+         device can send through the account or still needs its key approved */
+      try { await ensureOwnerAuth(); } catch (e) {}
       const keyBox = document.getElementById("push-key-box");
       const textEl = document.getElementById("push-text");
       const sendAll = document.getElementById("push-send-all");
