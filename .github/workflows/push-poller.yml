@@ -1,0 +1,46 @@
+name: Push poller
+
+# Keeps the notification queue drained between scheduled sends: one long job
+# checks the queue every POLL_SECONDS and runs the same sender, so a message
+# goes out seconds after it is queued instead of waiting for the next cron.
+# The job stops itself just under GitHub's 6-hour limit and re-dispatches this
+# workflow; the schedule below only restarts the chain if it ever dies.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 */6 * * *"
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: push-poller
+  cancel-in-progress: false
+
+jobs:
+  poll:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install the sender
+        working-directory: tools/push-sender
+        run: npm install --no-audit --no-fund
+
+      - name: Poll the queue
+        working-directory: tools/push-sender
+        env:
+          VAPID_PUBLIC_KEY: "BB6Qs6x0bg-ReCdqX6druYJ-sBfNFxds2Uxg-3utS6c0mbA2xytUCkZ6hbYdoxIzp-GPrjo4EnBCaH8B8QzvdLo"
+          VAPID_PRIVATE_KEY: ${{ secrets.VAPID_PRIVATE_KEY }}
+          OWNER_PUBLIC_KEY: ${{ vars.OWNER_PUBLIC_KEY }}
+          OWNER_PUBLIC_KEYS: ${{ vars.OWNER_PUBLIC_KEYS }}
+          POLL_SECONDS: "12"
+          POLL_MAX_MINUTES: "345"
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node poll.js
