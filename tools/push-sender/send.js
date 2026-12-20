@@ -47,8 +47,8 @@ const OWNER_PUBLIC_KEYS = parseKeyList(process.env.OWNER_PUBLIC_KEY, process.env
    uid of the owner's Firebase Auth account (Firebase console → Authentication →
    Users; the site's admin tab shows the same uid once he signs in). A queue item
    whose createdByUid equals this is accepted even with no device signature.
-   While it is empty, only device signatures are accepted. */
-const OWNER_UID = "";
+   Set 2026-12-20; the same value is in index.html. */
+const OWNER_UID = "brGj5wRWEaPMSql6Lv8vc8Ta3OL2";
 const MAX_ITEMS = Number(process.env.MAX_ITEMS || 10);
 const MAX_SUBS = Number(process.env.MAX_SUBS || 1000);
 const DRY_RUN = process.env.DRY_RUN === "1";

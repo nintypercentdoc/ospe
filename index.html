@@ -6181,9 +6181,9 @@
        account path still signs in and stamps createdByUid, and the device-key
        signature keeps working exactly as before. */
     /* Hardcoded, same value as OWNER_UID in tools/push-sender/send.js: the uid
-       of the owner's Firebase Auth account. Empty until that account exists;
-       the card shows the uid to copy. No repository variable is involved. */
-    const OWNER_UID = "";
+       of the owner's Firebase Auth account, which is what the Firestore rules
+       require before a pushQueue document can be created. Set 2026-12-20. */
+    const OWNER_UID = "brGj5wRWEaPMSql6Lv8vc8Ta3OL2";
     const OWNER_AUTH_APP = "ospe-owner-auth";
     /* the sender publishes its trusted set every few minutes; a document older
        than this says nothing about the current set, so the tab shows unknown */
