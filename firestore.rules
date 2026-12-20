@@ -89,8 +89,9 @@ service cloud.firestore {
       // decides what gets delivered (text, target, createdAt, sig, keyId,
       // createdByUid) may change after the item exists.
       allow update: if signedIn()
-        && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['status','claimedAt','claimer','sentAt','sent','failed','retries','error']);
+        && (col != 'pushQueue'
+            || request.resource.data.diff(resource.data).affectedKeys()
+                 .hasOnly(['status','claimedAt','claimer','sentAt','sent','failed','retries','error']));
       allow delete: if signedIn();
     }
   }
