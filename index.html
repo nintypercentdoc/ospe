@@ -2076,46 +2076,60 @@
       return before !== unlockedItems.length || true;
     }
 
+    /* One pull at a time, and one marker per bank version. Both live in memory
+       only: a page that starts from the local copy still pulls once before it
+       can call itself current, and the marker is set only after a pull actually
+       merged, so a failed pull is retried instead of being skipped. */
+    let bankPullInFlight = null;
+    let bankPulledStamp = 0;
+
     async function pullChunkedAnswerKey(retries = 3) {
       if (!cloud.ready || !cloud.uid) return false;
-      for (let attempt = 1; attempt <= retries; attempt++) {
-        try {
-          const metaSnap = await getDoc(cloudDoc("answerKey", "meta"));
-          const metaStamp = metaSnap.exists() ? Number((metaSnap.data() || {}).updatedAt) || 0 : 0;
-          if (!metaStamp) return false;
-          const snap = await getDocs(cloudCol("answerKeyChunks"));
-          if (snap.empty) return false;
-          const chunks = [];
-          snap.forEach(d => {
-            const data = d.data() || {};
-            if (Number(data.updatedAt) === metaStamp) chunks.push(data);
-          });
-          if (!chunks.length) return false;
-          chunks.sort((a, b) => a.index - b.index);
-          const merged = [];
-          for (const ch of chunks) {
-            const dec = deobfuscatePayload(ch.blob);
-            if (dec && Array.isArray(dec.items)) {
-              merged.push(...dec.items);
+      if (bankPullInFlight) return bankPullInFlight;
+      bankPullInFlight = (async () => {
+        for (let attempt = 1; attempt <= retries; attempt++) {
+          try {
+            const metaSnap = await getDoc(cloudDoc("answerKey", "meta"));
+            const metaStamp = metaSnap.exists() ? Number((metaSnap.data() || {}).updatedAt) || 0 : 0;
+            if (!metaStamp) return false;
+            /* the bank's own version decides: a changed stamp always pulls */
+            if (bankFromCloud && metaStamp === bankPulledStamp) return true;
+            const snap = await getDocs(cloudCol("answerKeyChunks"));
+            if (snap.empty) return false;
+            const chunks = [];
+            snap.forEach(d => {
+              const data = d.data() || {};
+              if (Number(data.updatedAt) === metaStamp) chunks.push(data);
+            });
+            if (!chunks.length) return false;
+            chunks.sort((a, b) => a.index - b.index);
+            const merged = [];
+            for (const ch of chunks) {
+              const dec = deobfuscatePayload(ch.blob);
+              if (dec && Array.isArray(dec.items)) {
+                merged.push(...dec.items);
+              }
+            }
+            if (merged.length > 0) {
+              unlockedItems = merged;
+              bankFromCloud = true;
+              bankPulledStamp = metaStamp;
+              bankFromFile = false;
+              store.keyBlob = obfuscatePayload({ version: SCHEMA_VERSION, items: unlockedItems });
+              store.lectures = Array.from(new Set(unlockedItems.map(x => x.lecture)));
+              safeSetStorage(STORAGE_KEY, JSON.stringify(store));
+              render();
+              return true;
+            }
+          } catch (e) {
+            if (attempt < retries) {
+              await new Promise(r => setTimeout(r, 900 * attempt));
             }
           }
-          if (merged.length > 0) {
-            unlockedItems = merged;
-            bankFromCloud = true;
-            bankFromFile = false;
-            store.keyBlob = obfuscatePayload({ version: SCHEMA_VERSION, items: unlockedItems });
-            store.lectures = Array.from(new Set(unlockedItems.map(x => x.lecture)));
-            safeSetStorage(STORAGE_KEY, JSON.stringify(store));
-            render();
-            return true;
-          }
-        } catch (e) {
-          if (attempt < retries) {
-            await new Promise(r => setTimeout(r, 900 * attempt));
-          }
         }
-      }
-      return false;
+        return false;
+      })().finally(() => { bankPullInFlight = null; });
+      return bankPullInFlight;
     }
 
     function attachCloudListeners() {
