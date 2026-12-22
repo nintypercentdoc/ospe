@@ -2136,6 +2136,7 @@
               bankPulledStamp = metaStamp;
               bankFromFile = false;
               store.keyBlob = obfuscatePayload({ version: SCHEMA_VERSION, items: unlockedItems });
+              POOL_STATS = null;
               store.lectures = Array.from(new Set(unlockedItems.map(x => x.lecture)));
               safeSetStorage(STORAGE_KEY, JSON.stringify(store));
               render();
