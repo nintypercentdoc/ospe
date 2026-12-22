@@ -891,6 +891,31 @@
     .conflict-block.doctor-confirm {
       border-color: var(--accent);
     }
+    .doctor-tag {
+      align-self: flex-start;
+      font-size: 0.68rem;
+      font-weight: 800;
+      color: var(--accent);
+      border: 1px solid var(--accent);
+      border-radius: 999px;
+      padding: 2px 9px;
+      line-height: 1.6;
+    }
+    .doctor-note {
+      color: var(--text);
+      white-space: pre-line;
+      line-height: 1.65;
+    }
+    .doctor-fig {
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .doctor-fig figcaption {
+      text-align: center;
+      line-height: 1.45;
+    }
     .q-cat {
       font-size: 0.72rem;
       max-width: 62%;
@@ -1513,6 +1538,9 @@
             aliases: [],
             confirmNote: String(q.confirm_note || "").trim(),
             confirmImage: String(q.confirm_image || "").trim(),
+            confirmImages: (Array.isArray(q.confirm_images) ? q.confirm_images : (Array.isArray(q.confirmImages) ? q.confirmImages : []))
+              .map(x => ({ src: String((x && x.src) || "").trim(), label: String((x && x.label) || "").trim() }))
+              .filter(x => x.src),
             img: String(q.image || q.img || "").trim()
           });
         });
@@ -1562,8 +1590,27 @@
       if (!note && !image) return "";
       return `
         <div class="conflict-block doctor-confirm">
-          <div class="small" style="color:var(--accent);font-weight:700" dir="auto">${escapeHtml(note || "الدكتور أكد الإجابة دي.")}</div>
+          <div class="doctor-tag" dir="auto">توضيح الدكتور</div>
+          ${note ? `<div class="small doctor-note" dir="auto">${escapeHtml(note)}</div>` : ""}
           ${image ? `<img src="${escapeHtml(image)}" alt="تأكيد الدكتور" loading="lazy" />` : ""}
+        </div>`;
+    }
+
+    /* Pictures that belong to a settled question (the printed copies, the
+       lecturer's own words, the old disagreement) ride on the item and show
+       with the question itself, answered or not. */
+    function doctorImagesBlock(it) {
+      const images = Array.isArray(it && it.confirmImages)
+        ? it.confirmImages.filter(x => x && String(x.src || "").trim())
+        : [];
+      if (!images.length) return "";
+      return `
+        <div class="stack-sm doctor-figs">
+          ${images.map(x => `
+            <figure class="doctor-fig">
+              <img src="${escapeHtml(String(x.src || ""))}" alt="${escapeHtml(String(x.label || "صورة من الملف"))}" loading="lazy" />
+              ${String(x.label || "").trim() ? `<figcaption class="small muted" dir="auto">${escapeHtml(String(x.label))}</figcaption>` : ""}
+            </figure>`).join("")}
         </div>`;
     }
 
@@ -3593,6 +3640,7 @@
             </div>
           ` : `<div class="small muted">السؤال مكتوب في الملف من غير اختيارات، وده نصه زي ما هو.</div>`}
           ${(it.answer && (!it.options || !it.options.length)) ? `<div class="card card-tight" style="background:var(--accent-dim);border-color:var(--accent)"><div class="small" style="color:var(--accent);font-weight:700" dir="auto">الإجابة في الملف: ${escapeHtml(it.answer)}</div></div>` : ""}
+          ${doctorImagesBlock(it)}
           ${(() => { const __side = `${conflictBlock(it)}${doctorConfirmBlock(it)}${(itemHasAnswer(it) || ANSWER_CONFLICTS[it.id]) ? "" : `<div class="card card-tight" style="background:var(--surface-2);border-color:var(--warn)"><div class="small" style="color:var(--warn)">الملف المحلول مش فيه إجابة محددة للسؤال ده — بيتقرا بس ومش بيتحسب في أي نتيجة.</div></div>`}${(it.notes && it.notes.length) ? `<div class="small muted" dir="auto">${escapeHtml(Array.from(new Set(it.notes)).join(" · "))}</div>` : ""}`; return __side.trim() ? `<div class="q-side">${__side}</div>` : ""; })()}
         </div>
 
@@ -3701,6 +3749,7 @@
                   ${current.item.desc && !qz.withDesc ? `<div class="small" style="margin-bottom:4px">الوصف الصح: <span class="ltr">${escapeHtml(current.item.desc)}</span></div>` : ""}
                   ${fb.phrase ? `<div>${escapeHtml(fb.phrase)}</div>` : ""}
                 </div>
+                ${doctorConfirmBlock(current.item)}
               </div>
             ` : ""}
           ` : `
@@ -3739,7 +3788,8 @@
               ` : `<p class="small muted">بتكتب الإجابة بنفسك من غير ما تشوف الاختيارات. التصحيح بيقبل غلطة حرفية بسيطة، لكن إجابة تانية خالص بتتحسب غلط.</p>`}
             </div>
           `}
-          ${(() => { const __side = `${current.counted ? "" : `<span class="badge" style="border-color:var(--warn);color:var(--warn);align-self:flex-start">مش محسوب في الدرجة</span>`}${fb ? doctorConfirmBlock(current.item) : ""}`; return __side.trim() ? `<div class="q-side">${__side}</div>` : ""; })()}
+          ${doctorImagesBlock(current.item)}
+          ${(() => { const __side = `${current.counted ? "" : `<span class="badge" style="border-color:var(--warn);color:var(--warn);align-self:flex-start">مش محسوب في الدرجة</span>`}`; return __side.trim() ? `<div class="q-side">${__side}</div>` : ""; })()}
         </div>
 
         <div class="grid-2" style="margin-top:10px">
