@@ -14,7 +14,7 @@
  *
  * Bump VERSION when the shell files change; old caches are dropped on activate.
  */
-const VERSION = "v38";
+const VERSION = "v39";
 const SHELL_CACHE = "ospe-shell-" + VERSION;
 const BANK_CACHE = "ospe-bank-" + VERSION;
 const MEDIA_CACHE = "ospe-media-" + VERSION;
@@ -87,13 +87,16 @@ self.addEventListener("activate", (event) => {
        sitting in progress comes back where it was. */
     try {
       const windows = await self.clients.matchAll({ type: "window" });
-      await Promise.all(windows.map((client) => {
+      /* Fired, never awaited: a navigation asked for inside activate would wait
+         for a page load this worker has to answer itself, and the two wait on
+         each other. Let activation finish first, then the windows reload. */
+      windows.forEach((client) => {
         try {
-          return client.navigate(client.url);
+          client.navigate(client.url);
         } catch (err) {
-          return Promise.resolve();
+          /* a client that cannot be navigated keeps its page */
         }
-      }));
+      });
     } catch (err) {
       /* no window clients: nothing to hand over */
     }
