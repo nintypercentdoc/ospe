@@ -4284,7 +4284,14 @@
 
     function renderLeaderboardScreen(user) {
       const lecs = lectureNames();
-      const rankKeys = lecs.map(lec => poolKeyFor(lec, "lecture"));
+      const lectureRankKeys = lecs.map(lec => poolKeyFor(lec, "lecture"));
+      const rankKeys = [];
+      lecs.forEach((lec, index) => {
+        rankKeys.push(lectureRankKeys[index]);
+        if (lec !== "GIT Imaging") return;
+        const mohamedKey = poolKeyFor(lec, "mohamed");
+        if (poolOf(mohamedKey).length) rankKeys.push(mohamedKey);
+      });
       const overall = !ui.rankPool || rankKeys.indexOf(ui.rankPool) < 0;
       const currentKey = overall ? "" : ui.rankPool;
       const sorted = overall
@@ -4295,7 +4302,7 @@
           });
       const legacy = legacyResults();
       const expected = currentKey ? poolStats(currentKey).counted : 0;
-      const lectureTotal = rankKeys.length;
+      const lectureTotal = lectureRankKeys.length;
       const pills = `<button class="tab-pill ${overall ? "active" : ""}" data-rank-pool="">الكل (بالعدد)</button>` +
         rankKeys.map(k => `
         <button class="tab-pill ${k === currentKey ? "active" : ""}" data-rank-pool="${escapeHtml(k)}">${escapeHtml(k.startsWith("M:") ? MOHAMED_SECTION : String(k).slice(2))}</button>`).join("");
