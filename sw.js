@@ -14,7 +14,7 @@
  *
  * Bump VERSION when the shell files change; old caches are dropped on activate.
  */
-const VERSION = "v37";
+const VERSION = "v38";
 const SHELL_CACHE = "ospe-shell-" + VERSION;
 const BANK_CACHE = "ospe-bank-" + VERSION;
 const MEDIA_CACHE = "ospe-media-" + VERSION;
@@ -80,6 +80,23 @@ self.addEventListener("activate", (event) => {
       key.startsWith("ospe-") && !CURRENT_CACHES.includes(key) ? caches.delete(key) : Promise.resolve()
     )));
     await self.clients.claim();
+    /* A page that is already open keeps running the previous shell, and the
+       previous shell holds the bank it pulled before. Hand every open window
+       the new shell once, so an emptied bank reaches it without waiting for a
+       manual reload. The page saves a live attempt before it unloads, so a
+       sitting in progress comes back where it was. */
+    try {
+      const windows = await self.clients.matchAll({ type: "window" });
+      await Promise.all(windows.map((client) => {
+        try {
+          return client.navigate(client.url);
+        } catch (err) {
+          return Promise.resolve();
+        }
+      }));
+    } catch (err) {
+      /* no window clients: nothing to hand over */
+    }
   })());
 });
 

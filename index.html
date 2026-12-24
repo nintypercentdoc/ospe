@@ -2101,8 +2101,29 @@
         for (let attempt = 1; attempt <= retries; attempt++) {
           try {
             const metaSnap = await getDoc(cloudDoc("answerKey", "meta"));
-            const metaStamp = metaSnap.exists() ? Number((metaSnap.data() || {}).updatedAt) || 0 : 0;
+            const metaData = metaSnap.exists() ? (metaSnap.data() || {}) : {};
+            const metaStamp = Number(metaData.updatedAt) || 0;
             if (!metaStamp) return false;
+            /* An emptied bank is a real state, not a missing one: the owner
+               clears the questions between banks. A new stamp alone would leave
+               every device on its cached copy, so the meta's own counts decide
+               and the local bank is dropped once per stamp. */
+            const metaChunks = Number(metaData.totalChunks) || 0;
+            const metaItems = Number(metaData.totalItems) || 0;
+            if (metaChunks === 0 || metaItems === 0) {
+              if (unlockedItems.length || !bankFromCloud || bankPulledStamp !== metaStamp) {
+                unlockedItems = [];
+                bankFromCloud = true;
+                bankPulledStamp = metaStamp;
+                bankFromFile = false;
+                POOL_STATS = null;
+                store.keyBlob = obfuscatePayload({ version: SCHEMA_VERSION, items: [] });
+                store.lectures = [];
+                safeSetStorage(STORAGE_KEY, JSON.stringify(store));
+                render();
+              }
+              return true;
+            }
             /* the bank's own version decides: a changed stamp always pulls */
             if (bankFromCloud && metaStamp === bankPulledStamp) return true;
             const snap = await getDocs(cloudCol("answerKeyChunks"));
@@ -4302,7 +4323,12 @@
           });
       const legacy = legacyResults();
       const expected = currentKey ? poolStats(currentKey).counted : 0;
-      const lectureTotal = lectureRankKeys.length;
+      /* With the bank emptied the lecture list is empty too; the rank keeps
+         counting the lectures that already have a recorded attempt. */
+      const lectureTotal = lectureRankKeys.length || new Set(store.results
+        .filter(rankEligible)
+        .map(r => resultPoolKey(r))
+        .filter(k => k && isRankPool(k) && !isShihabPool(k))).size;
       const pills = `<button class="tab-pill ${overall ? "active" : ""}" data-rank-pool="">الكل (بالعدد)</button>` +
         rankKeys.map(k => `
         <button class="tab-pill ${k === currentKey ? "active" : ""}" data-rank-pool="${escapeHtml(k)}">${escapeHtml(k.startsWith("M:") ? MOHAMED_SECTION : String(k).slice(2))}</button>`).join("");
