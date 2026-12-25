@@ -916,6 +916,27 @@
       text-align: center;
       line-height: 1.45;
     }
+    /* The crop of the printed question. It is the question's own page, so it
+       reads as a document: full width, no crop of its own, and it only appears
+       once the answer is in. */
+    .source-crop {
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .source-crop img {
+      width: 100%;
+      max-height: 420px;
+      object-fit: contain;
+      border-radius: 10px;
+      background: #fff;
+      border: 1px solid var(--border);
+    }
+    .source-crop figcaption {
+      text-align: center;
+      line-height: 1.45;
+    }
     .q-cat {
       font-size: 0.72rem;
       max-width: 62%;
@@ -1541,7 +1562,9 @@
             confirmImages: (Array.isArray(q.confirm_images) ? q.confirm_images : (Array.isArray(q.confirmImages) ? q.confirmImages : []))
               .map(x => ({ src: String((x && x.src) || "").trim(), label: String((x && x.label) || "").trim() }))
               .filter(x => x.src),
-            img: String(q.image || q.img || "").trim()
+            img: String(q.image || q.img || "").trim(),
+            crop: String(q.source_crop || q.sourceCrop || "").trim(),
+            cropLabel: String(q.source_crop_label || q.sourceCropLabel || "").trim()
           });
         });
       });
@@ -1603,6 +1626,21 @@
               ${String(x.label || "").trim() ? `<figcaption class="small muted" dir="auto">${escapeHtml(String(x.label))}</figcaption>` : ""}
             </figure>`).join("")}
         </div>`;
+    }
+
+    /* The crop of the printed question, taken from the source file. It is the
+       proof of where the question came from, so it waits for the answer: the
+       exam renders it only once the student has answered (right or wrong), and
+       بصمجة — where the answer is already shown — renders it with the question. */
+    function sourceCropBlock(it) {
+      const src = String((it && it.crop) || "").trim();
+      if (!src) return "";
+      const label = String((it && it.cropLabel) || "").trim() || "صورة السؤال من الملف";
+      return `
+        <figure class="source-crop">
+          <img src="${escapeHtml(src)}" alt="${escapeHtml(label)}" loading="lazy" />
+          <figcaption class="small muted" dir="auto">${escapeHtml(label)}</figcaption>
+        </figure>`;
     }
 
     function itemSource(it) {
@@ -3654,6 +3692,7 @@
             </div>
           ` : `<div class="small muted">السؤال مكتوب في الملف من غير اختيارات، وده نصه زي ما هو.</div>`}
           ${(it.answer && (!it.options || !it.options.length)) ? `<div class="card card-tight" style="background:var(--accent-dim);border-color:var(--accent)"><div class="small" style="color:var(--accent);font-weight:700" dir="auto">الإجابة في الملف: ${escapeHtml(it.answer)}</div></div>` : ""}
+          ${sourceCropBlock(it)}
           ${doctorImagesBlock(it)}
           ${(() => { const __side = `${conflictBlock(it)}${doctorConfirmBlock(it)}${(itemHasAnswer(it) || ANSWER_CONFLICTS[it.id]) ? "" : `<div class="card card-tight" style="background:var(--surface-2);border-color:var(--warn)"><div class="small" style="color:var(--warn)">الملف المحلول مش فيه إجابة محددة للسؤال ده — بيتقرا بس ومش بيتحسب في أي نتيجة.</div></div>`}${(it.notes && it.notes.length) ? `<div class="small muted" dir="auto">${escapeHtml(Array.from(new Set(it.notes)).join(" · "))}</div>` : ""}`; return __side.trim() ? `<div class="q-side">${__side}</div>` : ""; })()}
         </div>
@@ -3739,6 +3778,7 @@
               <div class="small" style="color:var(--warn)">السؤال ده بيتعرض بس ومش محسوب في الدرجة.</div>
               ${current.item.answer ? `<div class="small" style="color:var(--accent);font-weight:700" dir="auto">الإجابة في الملف: ${escapeHtml(current.item.answer)}</div>` : `<div class="small muted">الملف المحلول مش فيه إجابة محددة للسؤال ده.</div>`}
             </div>
+            ${sourceCropBlock(current.item)}
           ` : qMode === "mcq" ? `
             <div class="stack-sm">
               ${current.options.map(opt => {
@@ -3802,6 +3842,7 @@
               ` : `<p class="small muted">بتكتب الإجابة بنفسك من غير ما تشوف الاختيارات. التصحيح بيقبل غلطة حرفية بسيطة، لكن إجابة تانية خالص بتتحسب غلط.</p>`}
             </div>
           `}
+          ${fb ? sourceCropBlock(current.item) : ""}
           ${doctorImagesBlock(current.item)}
           ${(() => { const __side = `${current.counted ? "" : `<span class="badge" style="border-color:var(--warn);color:var(--warn);align-self:flex-start">مش محسوب في الدرجة</span>`}`; return __side.trim() ? `<div class="q-side">${__side}</div>` : ""; })()}
         </div>
@@ -3943,6 +3984,7 @@
               <div class="row-between small">
                 <span>الإجابة الصح: <strong class="ltr" style="color:var(--accent)">${escapeHtml(m.item.answer)}</strong></span>
               </div>
+              ${sourceCropBlock(m.item)}
               ${conflictBlock(m.item)}
               ${doctorConfirmBlock(m.item)}
               ${m.item.desc ? `
