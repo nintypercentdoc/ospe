@@ -1677,7 +1677,11 @@
     /* A pool is one of the two entries each lecture appears as, or "ALL": every
        lecture question, never Shihab's, which is what the rank records. */
     function poolOf(key) {
-      if (!key || key === "ALL") return unlockedItems.filter(it => itemSource(it) === "lecture");
+      /* «كل الأسئلة» is every question in the bank — every section, every
+         source, duplicates kept as they are printed. It is built from the bank
+         on the fly, so a section added or changed shows up in it with nothing
+         re-uploaded. */
+      if (!key || key === "ALL") return unlockedItems.slice();
       if (key.startsWith("M:")) return unlockedItems.filter(it => it.lecture === key.slice(2) && itemSource(it) === "mohamed");
       const lec = key.slice(2);
       const want = key.startsWith("S:") ? "shihab" : "lecture";
@@ -1685,7 +1689,7 @@
     }
 
     function poolLabel(key) {
-      if (!key || key === "ALL") return "كل الأسئلة (بدون شهاب)";
+      if (!key || key === "ALL") return "كل الأسئلة";
       if (key.startsWith("M:")) return MOHAMED_SECTION;
       return key.slice(2) + " — " + (key.startsWith("S:") ? SHIHAB_LABEL : LECTURE_LABEL);
     }
@@ -1728,10 +1732,9 @@
       return POOL_STATS[key];
     }
 
-    /* A rank pool is one lecture's own questions (never Shihab's, never a
-       combined total). The rank records the first attempt in each pool. */
+    /* One ranked section: «كل الأسئلة». Every other pool is practice. */
     function isRankPool(key) {
-      return /^(L|M):/.test(String(key || ""));
+      return String(key || "") === "ALL";
     }
 
     /* Shihab's set for a lecture. Never ranked, never in a lecture table: it
@@ -1750,7 +1753,7 @@
     }
 
     function poolKeys() {
-      const keys = [];
+      const keys = ["ALL"];
       const mohTotal = unlockedItems.filter(it => itemSource(it) === "mohamed").length;
       lectureNames().forEach(lec => {
         keys.push(poolKeyFor(lec, "lecture"));
@@ -1763,12 +1766,12 @@
     function activePool() {
       const keys = poolKeys();
       if (ui.pool && keys.indexOf(ui.pool) >= 0) return ui.pool;
-      const first = lectureNames()[0];
-      return first ? poolKeyFor(first, "lecture") : "";
+      return "ALL";
     }
 
     function poolShortName(key) {
       const s = String(key || "");
+      if (s === "ALL") return "كل الأسئلة";
       if (s.startsWith("M:")) return MOHAMED_SECTION;
       return s.slice(2);
     }
@@ -1776,7 +1779,7 @@
     function poolDisplayName(key) {
       const k = String(key || "");
       if (!k) return "";
-      if (k === "ALL") return "امتحان كل الأسئلة (قديم)";
+      if (k === "ALL") return "كل الأسئلة";
       if (k.startsWith("M:")) return MOHAMED_SECTION;
       return k.slice(2) + " — " + (k.startsWith("S:") ? SHIHAB_LABEL : LECTURE_LABEL);
     }
@@ -1800,8 +1803,11 @@
       );
     }
 
+    /* Anything recorded outside «كل الأسئلة» is history: the per-lecture rows
+       from before the combined section, and the pre-split runs that carry no
+       pool at all. They are shown, never counted. */
     function legacyResults() {
-      return store.results.filter(r => !resultPoolKey(r));
+      return store.results.filter(r => resultPoolKey(r) !== "ALL");
     }
 
     function rankRowId(name, poolKey) {
@@ -2924,21 +2930,17 @@
       const pct = scoredTotal ? Math.round((score / scoredTotal) * 100) : 0;
 
       const isFirstAttempt = !hasRankInPool(user.name, qz.lecture);
-      const canRecordRank = Boolean((isRankPool(qz.lecture) || isShihabPool(qz.lecture)) && store.rankEnabled && isFirstAttempt);
+      const canRecordRank = Boolean(isRankPool(qz.lecture) && store.rankEnabled && isFirstAttempt);
 
       let rankMessage = "";
-      if (!isRankPool(qz.lecture) && !isShihabPool(qz.lecture)) {
-        rankMessage = "المحاولة دي للتدريب.";
+      if (!isRankPool(qz.lecture)) {
+        rankMessage = "المحاولة دي للتدريب — الرانك على «كل الأسئلة» بس.";
       } else if (!store.rankEnabled) {
         rankMessage = "تسجيل الرانك مقفول حالياً من الأدمن — المحاولة دي للتدريب فقط.";
       } else if (!isFirstAttempt) {
-        rankMessage = isShihabPool(qz.lecture)
-          ? "عدّاد شهاب بيحسب أول محاولة ليك في المحاضرة دي بس، فدي محاولة تدريب."
-          : "الرانك بيحسب أول محاولة ليك في المحاضرة دي بس، فدي محاولة تدريب.";
+        rankMessage = "الرانك بيحسب أول محاولة ليك في «كل الأسئلة» بس، فدي محاولة تدريب.";
       } else {
-        rankMessage = isShihabPool(qz.lecture)
-          ? "اتسجلت في عدّاد شهاب للمحاضرة دي ✓"
-          : "اتسجلت في رانك المحاضرة دي كأول محاولة ليك ✓";
+        rankMessage = "اتسجلت في رانك «كل الأسئلة» كأول محاولة ليك ✓";
       }
 
       const attemptRecord = {
@@ -3500,7 +3502,17 @@
             <h2>اختار المحاضرة</h2>
             <span class="small muted">الرانك لكل محاضرة لوحدها</span>
           </div>
-          <div class="lec-list">${lectures.map(lec => {
+          <div class="lec-list">
+            <div class="lec-block">
+              <div class="lec-block-title">كل الأسئلة</div>
+              <div class="lec-block-btns">
+                <button class="lecture-item ${activePool() === "ALL" ? "active" : ""}" data-pool="ALL">
+                  <strong>امتحان كل الأسئلة</strong>
+                  <span class="mono lec-sub">${toArabicDigits(poolStats("ALL").total)} سؤال · الرانك هنا</span>
+                </button>
+              </div>
+            </div>
+            ${lectures.map(lec => {
             const lecKey = poolKeyFor(lec, "lecture");
             const shiKey = poolKeyFor(lec, "shihab");
             const mohKey = poolKeyFor(lec, "mohamed");
@@ -4350,34 +4362,16 @@
     }
 
     function renderLeaderboardScreen(user) {
-      const lecs = lectureNames();
-      const lectureRankKeys = lecs.map(lec => poolKeyFor(lec, "lecture"));
-      const rankKeys = [];
-      lecs.forEach((lec, index) => {
-        rankKeys.push(lectureRankKeys[index]);
-        if (lec !== "GIT Imaging") return;
-        const mohamedKey = poolKeyFor(lec, "mohamed");
-        if (poolOf(mohamedKey).length) rankKeys.push(mohamedKey);
+      /* One ranked section: «كل الأسئلة». The section tables are practice now. */
+      const currentKey = "ALL";
+      const sorted = resultsForPool(currentKey).filter(rankEligible).sort((a, b) => {
+        if (b.pct !== a.pct) return b.pct - a.pct;
+        return a.durationSec - b.durationSec;
       });
-      const overall = !ui.rankPool || rankKeys.indexOf(ui.rankPool) < 0;
-      const currentKey = overall ? "" : ui.rankPool;
-      const sorted = overall
-        ? overallRankRows()
-        : resultsForPool(currentKey).filter(rankEligible).sort((a, b) => {
-            if (b.pct !== a.pct) return b.pct - a.pct;
-            return a.durationSec - b.durationSec;
-          });
       const legacy = legacyResults();
-      const expected = currentKey ? poolStats(currentKey).counted : 0;
-      /* With the bank emptied the lecture list is empty too; the rank keeps
-         counting the lectures that already have a recorded attempt. */
-      const lectureTotal = lectureRankKeys.length || new Set(store.results
-        .filter(rankEligible)
-        .map(r => resultPoolKey(r))
-        .filter(k => k && isRankPool(k) && !isShihabPool(k))).size;
-      const pills = `<button class="tab-pill ${overall ? "active" : ""}" data-rank-pool="">الكل (بالعدد)</button>` +
-        rankKeys.map(k => `
-        <button class="tab-pill ${k === currentKey ? "active" : ""}" data-rank-pool="${escapeHtml(k)}">${escapeHtml(k.startsWith("M:") ? MOHAMED_SECTION : String(k).slice(2))}</button>`).join("");
+      const expected = poolStats(currentKey).counted;
+      const combinedTotal = poolStats(currentKey).total;
+      const pills = `<span class="tab-pill active">كل الأسئلة</span>`;
 
       return `
         <div class="topbar">
@@ -4397,24 +4391,21 @@
               <span class="badge ${store.rankEnabled ? "badge-accent" : "badge-danger"}">${store.rankEnabled ? "شغال" : "مقفول"}</span>
             </div>
             <div class="row" style="flex-wrap:wrap;gap:6px">${pills}</div>
-            <p class="small muted">${overall
-              ? "الترتيب بعدد المحاضرات اللي كل واحد حلّها: اللي حل أكتر فوق حتى لو درجته أقل، والدرجة بتفرق بس بين اللي حلّوا نفس عدد المحاضرات."
-              : "رانك المحاضرة دي لوحدها: أول محاولة ليك في أسئلة المحاضرة من غير أسئلة د شهاب، والترتيب بالنسبة المئوية ثم الوقت."}</p>
-            <p class="small muted">المحاضرة بتتحسب محلولة لما الطالب يجاوب ${toArabicDigits(coverageMinPct())}٪ من أسئلتها على الأقل.</p>
-            <p class="small muted">وعدّاد شهاب جنب الاسم بيوضح كام محاضرة خلّص فيها أسئلة د شهاب (بنفس النسبة)، وده للعرض بس ومش داخل في الترتيب.</p>
+            <p class="small muted">الرانك على «كل الأسئلة»: أول محاولة ليك في امتحان كل أسئلة البنك، والترتيب بالنسبة المئوية ثم الوقت.</p>
+            <p class="small muted">امتحان كل الأسئلة فيه ${toArabicDigits(combinedTotal)} سؤال، منها ${toArabicDigits(expected)} بتتحسب في الدرجة (الأسئلة اللي مش محسوبة هي اللي من غير إجابة أو من غير اختيارات).</p>
+            <p class="small muted">المحاولة بتتحسب في الرانك لما تجاوب ${toArabicDigits(coverageMinPct())}٪ من أسئلتها على الأقل.</p>
+            <p class="small muted">امتحانات المحاضرات لوحدها بقت تدريب، ومش داخلة في الرانك.</p>
           </div>
 
           ${sorted.length === 0 ? `
-            <div class="card"><p class="muted">${overall ? "محدش دخل الرانك لسه." : `محدش دخل رانك ${escapeHtml(poolShortName(currentKey))} لسه.`}</p></div>
+            <div class="card"><p class="muted">محدش دخل الرانك لسه — أول محاولة في «كل الأسئلة» هي اللي هتفتح الجدول.</p></div>
           ` : `
             ${renderPodiumCard(currentKey)}
             ${renderHonoraryCard(currentKey)}
             <div class="card stack-sm">
               ${sorted.map((r, idx) => {
                 const isMe = normalizeName(r.name) === normalizeName(user.name);
-                const sub = overall
-                  ? `حل ${toArabicDigits(r.lectures)} من ${toArabicDigits(lectureTotal)} محاضرات · ${toArabicDigits(r.pct)}٪ · الوقت ${formatDuration(r.durationSec)} · ${shihabLabel(r.shihab)}`
-                  : `${r.mode === "mcq" ? "MCQ" : "كتابة"} · ${toArabicDigits(r.score)}/${toArabicDigits(r.total)} · الوقت ${formatDuration(r.durationSec)} · محاولة واحدة${expected && Number(r.total) !== expected && Number(r.total) !== poolStats(currentKey).total ? " · محاولة أقدم" : ""}${r.fromExitRequest ? ` · خرج بعد ${toArabicDigits(r.answered)}` : ""}`;
+                const sub = `${r.mode === "mcq" ? "MCQ" : "كتابة"} · ${toArabicDigits(r.score)}/${toArabicDigits(r.total)} · الوقت ${formatDuration(r.durationSec)} · محاولة واحدة${expected && Number(r.total) !== expected && Number(r.total) !== poolStats(currentKey).total ? " · محاولة أقدم" : ""}${r.fromExitRequest ? ` · خرج بعد ${toArabicDigits(r.answered)}` : ""}`;
                 return `
                   <div class="table-row ${isMe ? "me" : ""}">
                     <div class="row">
@@ -4425,7 +4416,7 @@
                       </div>
                     </div>
                     <div style="text-align:left">
-                      <div class="mono" style="font-weight:800;color:var(--accent)">${overall ? toArabicDigits(r.lectures) + "/" + toArabicDigits(lectureTotal) : toArabicDigits(r.pct) + "%"}</div>
+                      <div class="mono" style="font-weight:800;color:var(--accent)">${toArabicDigits(r.pct)}%</div>
                       <div class="mono small muted">${formatDuration(r.durationSec)}</div>
                     </div>
                   </div>`;
@@ -4439,7 +4430,7 @@
                 <h3>محاولات قديمة</h3>
                 <span class="small muted">قبل تقسيم الرانك</span>
               </div>
-              <p class="small muted">محاولات اتسجلت على امتحان كل الأسئلة قبل ما الرانك يبقى لكل محاضرة لوحدها. محفوظة زي ما هي ومش داخلة في ترتيب أي محاضرة.</p>
+              <p class="small muted">محاولات اتسجلت على محاضرة لوحدها قبل ما الرانك يبقى على «كل الأسئلة». محفوظة زي ما هي ومش داخلة في الترتيب.</p>
               ${legacy.map(r => `
                 <div class="table-row">
                   <div class="row">
