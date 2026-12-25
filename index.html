@@ -2822,7 +2822,10 @@
       saveLiveAttempt();
       render();
 
-      if (isCorrect) {
+      /* A correct answer moves on by itself, except when the question carries a
+         crop of the printed page: that crop appears with the answer, so the
+         screen has to stay until the student has looked at it and pressed Next. */
+      if (isCorrect && !String(current.item.crop || "").trim()) {
         setTimeout(() => advanceQuiz(), 450);
       }
     }
@@ -2875,7 +2878,7 @@
       qz.results[qz.index] = Object.assign({}, qz.lockedFeedback);
       render();
 
-      if (isCorrect) {
+      if (isCorrect && !String(current.item.crop || "").trim()) {
         setTimeout(() => advanceQuiz(), 650);
       }
     }
