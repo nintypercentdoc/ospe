@@ -1507,6 +1507,12 @@
     const MOHAMED_SECTION = "ملف الاسئلة بتاع دكتور محمد";
     const MOHAMED_POOL_KEY = "M:__file";
     const RADIOLOGY_LECTURES = ["CNS & Spine Imaging","MSK Imaging","Urogenital Imaging","GIT Imaging","Head & Neck Imaging"];
+
+    /* The one section the rank records: the owner's call on 26 Dec 2026, the
+       radiology practical revision he uploaded. Every other pool — «كل الأسئلة»
+       included — is practice. */
+    const RANK_LECTURE = "Radiology Practical Revision";
+    const RANK_POOL = "L:" + RANK_LECTURE;
     const LECTURE_LABEL = "باقي المحاضرة";
     let BANK_ITEMS = [];
     let bankFromFile = false;
@@ -1732,9 +1738,10 @@
       return POOL_STATS[key];
     }
 
-    /* One ranked section: «كل الأسئلة». Every other pool is practice. */
+    /* One ranked section: the radiology practical revision. Every other pool,
+       «كل الأسئلة» included, is practice. */
     function isRankPool(key) {
-      return String(key || "") === "ALL";
+      return String(key || "") === RANK_POOL;
     }
 
     /* Shihab's set for a lecture. Never ranked, never in a lecture table: it
@@ -1766,7 +1773,7 @@
     function activePool() {
       const keys = poolKeys();
       if (ui.pool && keys.indexOf(ui.pool) >= 0) return ui.pool;
-      return "ALL";
+      return keys.indexOf(RANK_POOL) >= 0 ? RANK_POOL : "ALL";
     }
 
     function poolShortName(key) {
@@ -1803,11 +1810,11 @@
       );
     }
 
-    /* Anything recorded outside «كل الأسئلة» is history: the per-lecture rows
-       from before the combined section, and the pre-split runs that carry no
-       pool at all. They are shown, never counted. */
+    /* Anything recorded outside the ranked section is history: the combined-pool
+       rows and the per-lecture rows from before it, and the pre-split runs that
+       carry no pool at all. They are shown, never counted. */
     function legacyResults() {
-      return store.results.filter(r => resultPoolKey(r) !== "ALL");
+      return store.results.filter(r => resultPoolKey(r) !== RANK_POOL);
     }
 
     function rankRowId(name, poolKey) {
@@ -2934,13 +2941,13 @@
 
       let rankMessage = "";
       if (!isRankPool(qz.lecture)) {
-        rankMessage = "المحاولة دي للتدريب — الرانك على «كل الأسئلة» بس.";
+        rankMessage = "المحاولة دي للتدريب — الرانك على «" + RANK_LECTURE + "» بس.";
       } else if (!store.rankEnabled) {
         rankMessage = "تسجيل الرانك مقفول حالياً من الأدمن — المحاولة دي للتدريب فقط.";
       } else if (!isFirstAttempt) {
-        rankMessage = "الرانك بيحسب أول محاولة ليك في «كل الأسئلة» بس، فدي محاولة تدريب.";
+        rankMessage = "الرانك بيحسب أول محاولة ليك في «" + RANK_LECTURE + "» بس، فدي محاولة تدريب.";
       } else {
-        rankMessage = "اتسجلت في رانك «كل الأسئلة» كأول محاولة ليك ✓";
+        rankMessage = "اتسجلت في رانك «" + RANK_LECTURE + "» كأول محاولة ليك ✓";
       }
 
       const attemptRecord = {
@@ -3500,7 +3507,7 @@
         <div class="card stack">
           <div class="row-between">
             <h2>اختار المحاضرة</h2>
-            <span class="small muted">الرانك على كل الأسئلة · المحاضرات للتدريب</span>
+            <span class="small muted">الرانك على «${escapeHtml(RANK_LECTURE)}» · الباقي تدريب</span>
           </div>
           <div class="lec-list">
             <div class="lec-block">
@@ -3508,7 +3515,7 @@
               <div class="lec-block-btns">
                 <button class="lecture-item ${activePool() === "ALL" ? "active" : ""}" data-pool="ALL">
                   <strong>امتحان كل الأسئلة</strong>
-                  <span class="mono lec-sub">${toArabicDigits(poolStats("ALL").total)} سؤال · الرانك هنا</span>
+                  <span class="mono lec-sub">${toArabicDigits(poolStats("ALL").total)} سؤال · تدريب</span>
                 </button>
               </div>
             </div>
@@ -3526,7 +3533,7 @@
                 <div class="lec-block-btns">
                   <button class="lecture-item ${activePool() === lecKey ? "active" : ""}" data-pool="${escapeHtml(lecKey)}">
                     <strong>${LECTURE_LABEL}</strong>
-                    <span class="mono lec-sub">${toArabicDigits(lecStats.total)} سؤال</span>
+                    <span class="mono lec-sub">${toArabicDigits(lecStats.total)} سؤال${lecKey === RANK_POOL ? " · الرانك هنا" : ""}</span>
                   </button>
                   ${shiStats.total > 0 ? `<button class="lecture-item ${activePool() === shiKey ? "active" : ""}" data-pool="${escapeHtml(shiKey)}">
                     <strong>${SHIHAB_LABEL}</strong>
@@ -4363,7 +4370,7 @@
 
     function renderLeaderboardScreen(user) {
       /* One ranked section: «كل الأسئلة». The section tables are practice now. */
-      const currentKey = "ALL";
+      const currentKey = RANK_POOL;
       const sorted = resultsForPool(currentKey).filter(rankEligible).sort((a, b) => {
         if (b.pct !== a.pct) return b.pct - a.pct;
         return a.durationSec - b.durationSec;
@@ -4371,7 +4378,7 @@
       const legacy = legacyResults();
       const expected = poolStats(currentKey).counted;
       const combinedTotal = poolStats(currentKey).total;
-      const pills = `<span class="tab-pill active">كل الأسئلة</span>`;
+      const pills = `<span class="tab-pill active">${escapeHtml(RANK_LECTURE)}</span>`;
 
       return `
         <div class="topbar">
@@ -4391,14 +4398,14 @@
               <span class="badge ${store.rankEnabled ? "badge-accent" : "badge-danger"}">${store.rankEnabled ? "شغال" : "مقفول"}</span>
             </div>
             <div class="row" style="flex-wrap:wrap;gap:6px">${pills}</div>
-            <p class="small muted">الرانك على «كل الأسئلة»: أول محاولة ليك في امتحان كل أسئلة البنك، والترتيب بالنسبة المئوية ثم الوقت.</p>
-            <p class="small muted">امتحان كل الأسئلة فيه ${toArabicDigits(combinedTotal)} سؤال، منها ${toArabicDigits(expected)} بتتحسب في الدرجة (الأسئلة اللي مش محسوبة هي اللي من غير إجابة أو من غير اختيارات).</p>
+            <p class="small muted">الرانك على «${escapeHtml(RANK_LECTURE)}»: أول محاولة ليك في السكشن ده، والترتيب بالنسبة المئوية ثم الوقت.</p>
+            <p class="small muted">السكشن فيه ${toArabicDigits(combinedTotal)} سؤال، منها ${toArabicDigits(expected)} بتتحسب في الدرجة (الأسئلة اللي مش محسوبة هي اللي من غير إجابة أو من غير اختيارات).</p>
             <p class="small muted">المحاولة بتتحسب في الرانك لما تجاوب ${toArabicDigits(coverageMinPct())}٪ من أسئلتها على الأقل.</p>
             <p class="small muted">امتحانات المحاضرات لوحدها بقت تدريب، ومش داخلة في الرانك.</p>
           </div>
 
           ${sorted.length === 0 ? `
-            <div class="card"><p class="muted">محدش دخل الرانك لسه — أول محاولة في «كل الأسئلة» هي اللي هتفتح الجدول.</p></div>
+            <div class="card"><p class="muted">محدش دخل الرانك لسه — أول محاولة في «${escapeHtml(RANK_LECTURE)}» هي اللي هتفتح الجدول.</p></div>
           ` : `
             ${renderPodiumCard(currentKey)}
             ${renderHonoraryCard(currentKey)}
@@ -4430,7 +4437,7 @@
                 <h3>محاولات قديمة</h3>
                 <span class="small muted">قبل تقسيم الرانك</span>
               </div>
-              <p class="small muted">محاولات اتسجلت على محاضرة لوحدها قبل ما الرانك يبقى على «كل الأسئلة». محفوظة زي ما هي ومش داخلة في الترتيب.</p>
+              <p class="small muted">محاولات اتسجلت على قسم تاني قبل ما الرانك يبقى على «${escapeHtml(RANK_LECTURE)}». محفوظة زي ما هي ومش داخلة في الترتيب.</p>
               ${legacy.map(r => `
                 <div class="table-row">
                   <div class="row">
@@ -4485,7 +4492,7 @@
           </div>
           <div>
             <h3>٥. الرانك والعد التنازلي</h3>
-            <p class="muted">الرانك بقى لكل محاضرة لوحدها: بيسجل أول محاولة ليك في أسئلة المحاضرة من غير أسئلة د شهاب، وبتترتب بالنسبة المئوية ثم الوقت. أسئلة د شهاب للتدريب ومش بتدخل الرانك، ومفيش امتحان مجمّع للكل. وفي ركن الصفحة الرئيسية هتلاقي عد تنازلي بسيط لأقرب امتحان، لو دوست عليه بيعرضلك باقي الجدول.</p>
+            <p class="muted">الرانك بقى على سكشن واحد بس — «Radiology Practical Revision»: بيسجل أول محاولة ليك فيه، وبتترتب بالنسبة المئوية ثم الوقت. «كل الأسئلة» وباقي السكاشن للتدريب ومش بتدخل الرانك. وفي ركن الصفحة الرئيسية هتلاقي عد تنازلي بسيط لأقرب امتحان، لو دوست عليه بيعرضلك باقي الجدول.</p>
           </div>
         </div>
       `;
