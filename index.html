@@ -4436,11 +4436,11 @@
             <p class="small muted">أسئلة د شهاب للتدريب ومش بتدخل الرانك.</p>
           </div>
 
+          ${renderHonoraryCard(currentKey)}
           ${sorted.length === 0 ? `
             <div class="card"><p class="muted">محدش دخل الرانك لسه — أول محاولة في أي محاضرة هي اللي هتفتح جدولها.</p></div>
           ` : `
             ${renderPodiumCard(currentKey)}
-            ${renderHonoraryCard(currentKey)}
             <div class="card stack-sm">
               ${sorted.map((r, idx) => {
                 const isMe = normalizeName(r.name) === normalizeName(user.name);
