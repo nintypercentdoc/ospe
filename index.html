@@ -1508,11 +1508,10 @@
     const MOHAMED_POOL_KEY = "M:__file";
     const RADIOLOGY_LECTURES = ["CNS & Spine Imaging","MSK Imaging","Urogenital Imaging","GIT Imaging","Head & Neck Imaging"];
 
-    /* The one section the rank records: the owner's call on 26 Dec 2026, the
-       radiology practical revision he uploaded. Every other pool — «كل الأسئلة»
-       included — is practice. */
-    const RANK_LECTURE = "Radiology Practical Revision";
-    const RANK_POOL = "L:" + RANK_LECTURE;
+    /* The rank records every lecture's own set, each on its own table — his
+       rule: Dr. Shehab's set and «كل الأسئلة» stay practice, never ranked. */
+    const RANK_LECTURE = "";
+    const RANK_POOL = "";
     const LECTURE_LABEL = "باقي المحاضرة";
     let BANK_ITEMS = [];
     let bankFromFile = false;
@@ -1581,9 +1580,17 @@
        note plus a picture of both copies, shown under the answer. Keyed by
        question id. */
     const ANSWER_CONFLICTS = {
-      /* Empty on purpose: the last conflict group (palpable abnormalities, four
-         copies) was settled on 22 Dec 2026 — Ultrasound in every copy, so all
-         four are counted in the score again. */
+      /* The ENT file prints three questions more than once with a different
+         answer in each copy. Both copies stay in the bank, are shown, and are
+         left out of the score — his rule. Keyed by question id. */
+      "ent-ee-q014": { note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة: «Previous history suggesting skull fracture» (External Ear A ص 13)" },
+      "ent-ee-sh018": { note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة: «Presence of foreign body» (External Ear A ص 6)" },
+      "ent-ee-sh032": { note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة: «Acute mastoiditis.» (Chronic Otitis Media A ص 46)" },
+      "ent-com-q041": { note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة: «Malignant otitis externa.» (External Ear A ص 15)" },
+      "ent-com-q012": { note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة: «Obliteration of retro-auricular sulcus» (Chronic Otitis Media A ص 42) / «Obliteration of retro-auricular sulcus» (Chronic Otitis Media A ص 56) / «Obliteration of retro-auricular sulcus» (Complications of otitis media ص 67)" },
+      "ent-com-q022": { note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة: «Continuous ear discharge» (Chronic Otitis Media A ص 40) / «Obliteration of retro-auricular sulcus» (Chronic Otitis Media A ص 56) / «Obliteration of retro-auricular sulcus» (Complications of otitis media ص 67)" },
+      "ent-com-sh063": { note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة: «Continuous ear discharge» (Chronic Otitis Media A ص 40) / «Obliteration of retro-auricular sulcus» (Chronic Otitis Media A ص 42) / «Obliteration of retro-auricular sulcus» (Complications of otitis media ص 67)" },
+      "ent-comp-sh050": { note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة: «Continuous ear discharge» (Chronic Otitis Media A ص 40) / «Obliteration of retro-auricular sulcus» (Chronic Otitis Media A ص 42) / «Obliteration of retro-auricular sulcus» (Chronic Otitis Media A ص 56)" },
     };
 
     function conflictBlock(it) {
@@ -1738,10 +1745,10 @@
       return POOL_STATS[key];
     }
 
-    /* One ranked section: the radiology practical revision. Every other pool,
-       «كل الأسئلة» included, is practice. */
+    /* Every lecture's own set is ranked, on its own table. Dr. Shehab's set
+       (S:) and «كل الأسئلة» (ALL) are practice. */
     function isRankPool(key) {
-      return String(key || "") === RANK_POOL;
+      return /^L:/.test(String(key || ""));
     }
 
     /* Shihab's set for a lecture. Never ranked, never in a lecture table: it
@@ -1773,7 +1780,7 @@
     function activePool() {
       const keys = poolKeys();
       if (ui.pool && keys.indexOf(ui.pool) >= 0) return ui.pool;
-      return keys.indexOf(RANK_POOL) >= 0 ? RANK_POOL : "ALL";
+      return "ALL";
     }
 
     function poolShortName(key) {
@@ -1814,7 +1821,7 @@
        rows and the per-lecture rows from before it, and the pre-split runs that
        carry no pool at all. They are shown, never counted. */
     function legacyResults() {
-      return store.results.filter(r => resultPoolKey(r) !== RANK_POOL);
+      return store.results.filter(r => !isRankPool(resultPoolKey(r)));
     }
 
     function rankRowId(name, poolKey) {
@@ -2939,15 +2946,18 @@
       const isFirstAttempt = !hasRankInPool(user.name, qz.lecture);
       const canRecordRank = Boolean(isRankPool(qz.lecture) && store.rankEnabled && isFirstAttempt);
 
+      const rankName = String(qz.lecture || "").replace(/^[LS]:/, "");
       let rankMessage = "";
       if (!isRankPool(qz.lecture)) {
-        rankMessage = "المحاولة دي للتدريب — الرانك على «" + RANK_LECTURE + "» بس.";
+        rankMessage = isShihabPool(qz.lecture)
+          ? "المحاولة دي للتدريب — أسئلة د شهاب بره الرانك."
+          : "المحاولة دي للتدريب — الرانك على كل محاضرة لوحدها، و«كل الأسئلة» تدريب.";
       } else if (!store.rankEnabled) {
         rankMessage = "تسجيل الرانك مقفول حالياً من الأدمن — المحاولة دي للتدريب فقط.";
       } else if (!isFirstAttempt) {
-        rankMessage = "الرانك بيحسب أول محاولة ليك في «" + RANK_LECTURE + "» بس، فدي محاولة تدريب.";
+        rankMessage = "الرانك بيحسب أول محاولة ليك في «" + rankName + "» بس، فدي محاولة تدريب.";
       } else {
-        rankMessage = "اتسجلت في رانك «" + RANK_LECTURE + "» كأول محاولة ليك ✓";
+        rankMessage = "اتسجلت في رانك «" + rankName + "» كأول محاولة ليك ✓";
       }
 
       const attemptRecord = {
@@ -3507,7 +3517,7 @@
         <div class="card stack">
           <div class="row-between">
             <h2>اختار المحاضرة</h2>
-            <span class="small muted">الرانك على «${escapeHtml(RANK_LECTURE)}» · الباقي تدريب</span>
+            <span class="small muted">الرانك على كل محاضرة لوحدها · شهاب و«كل الأسئلة» تدريب</span>
           </div>
           <div class="lec-list">
             <div class="lec-block">
@@ -3533,7 +3543,7 @@
                 <div class="lec-block-btns">
                   <button class="lecture-item ${activePool() === lecKey ? "active" : ""}" data-pool="${escapeHtml(lecKey)}">
                     <strong>${LECTURE_LABEL}</strong>
-                    <span class="mono lec-sub">${toArabicDigits(lecStats.total)} سؤال${lecKey === RANK_POOL ? " · الرانك هنا" : ""}</span>
+                    <span class="mono lec-sub">${toArabicDigits(lecStats.total)} سؤال${isRankPool(lecKey) ? " · الرانك هنا" : ""}</span>
                   </button>
                   ${shiStats.total > 0 ? `<button class="lecture-item ${activePool() === shiKey ? "active" : ""}" data-pool="${escapeHtml(shiKey)}">
                     <strong>${SHIHAB_LABEL}</strong>
@@ -4369,8 +4379,10 @@
     }
 
     function renderLeaderboardScreen(user) {
-      /* One ranked section: «كل الأسئلة». The section tables are practice now. */
-      const currentKey = RANK_POOL;
+      /* Every lecture's own set has its own table; Dr. Shehab's set and
+         «كل الأسئلة» are practice. */
+      const rankedKeys = lectureNames().map(lec => poolKeyFor(lec, "lecture")).filter(k => poolStats(k).total > 0);
+      const currentKey = rankedKeys.indexOf(ui.rankPool) >= 0 ? ui.rankPool : (rankedKeys[0] || "");
       const sorted = resultsForPool(currentKey).filter(rankEligible).sort((a, b) => {
         if (b.pct !== a.pct) return b.pct - a.pct;
         return a.durationSec - b.durationSec;
@@ -4378,7 +4390,7 @@
       const legacy = legacyResults();
       const expected = poolStats(currentKey).counted;
       const combinedTotal = poolStats(currentKey).total;
-      const pills = `<span class="tab-pill active">${escapeHtml(RANK_LECTURE)}</span>`;
+      const pills = rankedKeys.map(k => `<button type="button" class="tab-pill ${k === currentKey ? "active" : ""}" data-rank-pool="${escapeHtml(k)}">${escapeHtml(poolShortName(k))}</button>`).join("");
 
       return `
         <div class="topbar">
@@ -4398,14 +4410,14 @@
               <span class="badge ${store.rankEnabled ? "badge-accent" : "badge-danger"}">${store.rankEnabled ? "شغال" : "مقفول"}</span>
             </div>
             <div class="row" style="flex-wrap:wrap;gap:6px">${pills}</div>
-            <p class="small muted">الرانك على «${escapeHtml(RANK_LECTURE)}»: أول محاولة ليك في السكشن ده، والترتيب بالنسبة المئوية ثم الوقت.</p>
+            <p class="small muted">الرانك على كل محاضرة لوحدها: أول محاولة ليك في المحاضرة دي، والترتيب بالنسبة المئوية ثم الوقت.</p>
             <p class="small muted">السكشن فيه ${toArabicDigits(combinedTotal)} سؤال، منها ${toArabicDigits(expected)} بتتحسب في الدرجة (الأسئلة اللي مش محسوبة هي اللي من غير إجابة أو من غير اختيارات).</p>
             <p class="small muted">المحاولة بتتحسب في الرانك لما تجاوب ${toArabicDigits(coverageMinPct())}٪ من أسئلتها على الأقل.</p>
-            <p class="small muted">امتحانات المحاضرات لوحدها بقت تدريب، ومش داخلة في الرانك.</p>
+            <p class="small muted">أسئلة د شهاب و«كل الأسئلة» للتدريب ومش بتدخل الرانك.</p>
           </div>
 
           ${sorted.length === 0 ? `
-            <div class="card"><p class="muted">محدش دخل الرانك لسه — أول محاولة في «${escapeHtml(RANK_LECTURE)}» هي اللي هتفتح الجدول.</p></div>
+            <div class="card"><p class="muted">محدش دخل الرانك لسه — أول محاولة في أي محاضرة هي اللي هتفتح جدولها.</p></div>
           ` : `
             ${renderPodiumCard(currentKey)}
             ${renderHonoraryCard(currentKey)}
@@ -4437,7 +4449,7 @@
                 <h3>محاولات قديمة</h3>
                 <span class="small muted">قبل تقسيم الرانك</span>
               </div>
-              <p class="small muted">محاولات اتسجلت على قسم تاني قبل ما الرانك يبقى على «${escapeHtml(RANK_LECTURE)}». محفوظة زي ما هي ومش داخلة في الترتيب.</p>
+              <p class="small muted">محاولات اتسجلت من غير رانك (زي محاولات «كل الأسئلة» أو أسئلة د شهاب). محفوظة زي ما هي ومش داخلة في الترتيب.</p>
               ${legacy.map(r => `
                 <div class="table-row">
                   <div class="row">
@@ -4492,7 +4504,7 @@
           </div>
           <div>
             <h3>٥. الرانك والعد التنازلي</h3>
-            <p class="muted">الرانك بقى على سكشن واحد بس — «Radiology Practical Revision»: بيسجل أول محاولة ليك فيه، وبتترتب بالنسبة المئوية ثم الوقت. «كل الأسئلة» وباقي السكاشن للتدريب ومش بتدخل الرانك. وفي ركن الصفحة الرئيسية هتلاقي عد تنازلي بسيط لأقرب امتحان، لو دوست عليه بيعرضلك باقي الجدول.</p>
+            <p class="muted">الرانك على كل محاضرة لوحدها: بيسجل أول محاولة ليك في المحاضرة، وبتترتب بالنسبة المئوية ثم الوقت. «كل الأسئلة» وأسئلة د شهاب للتدريب ومش بتدخل الرانك. وفي ركن الصفحة الرئيسية هتلاقي عد تنازلي بسيط لأقرب امتحان، لو دوست عليه بيعرضلك باقي الجدول.</p>
           </div>
         </div>
       `;
