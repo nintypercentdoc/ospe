@@ -1793,7 +1793,9 @@
     }
 
     function poolKeys() {
-      const keys = ["ALL"];
+      /* «كل الأسئلة» was removed on his word (31 Dec 2026): the site carries the
+         sections only. No pool key starts as ALL any more. */
+      const keys = [];
       const mohTotal = unlockedItems.filter(it => itemSource(it) === "mohamed").length;
       lectureNames().forEach(lec => {
         keys.push(poolKeyFor(lec, "lecture"));
@@ -1806,7 +1808,7 @@
     function activePool() {
       const keys = poolKeys();
       if (ui.pool && keys.indexOf(ui.pool) >= 0) return ui.pool;
-      return "ALL";
+      return keys[0] || "ALL";
     }
 
     function poolShortName(key) {
@@ -2977,7 +2979,7 @@
       if (!isRankPool(qz.lecture)) {
         rankMessage = isShihabPool(qz.lecture)
           ? "المحاولة دي للتدريب — أسئلة د شهاب بره الرانك."
-          : "المحاولة دي للتدريب — الرانك على كل محاضرة لوحدها، و«كل الأسئلة» تدريب.";
+          : "المحاولة دي للتدريب — الرانك على كل محاضرة لوحدها.";
       } else if (!store.rankEnabled) {
         rankMessage = "تسجيل الرانك مقفول حالياً من الأدمن — المحاولة دي للتدريب فقط.";
       } else if (!isFirstAttempt) {
@@ -3543,18 +3545,9 @@
         <div class="card stack">
           <div class="row-between">
             <h2>اختار المحاضرة</h2>
-            <span class="small muted">الرانك على كل محاضرة لوحدها · شهاب و«كل الأسئلة» تدريب</span>
+            <span class="small muted">الرانك على كل محاضرة لوحدها · شهاب تدريب</span>
           </div>
           <div class="lec-list">
-            <div class="lec-block">
-              <div class="lec-block-title">كل الأسئلة</div>
-              <div class="lec-block-btns">
-                <button class="lecture-item ${activePool() === "ALL" ? "active" : ""}" data-pool="ALL">
-                  <strong>امتحان كل الأسئلة</strong>
-                  <span class="mono lec-sub">${toArabicDigits(poolStats("ALL").total)} سؤال · تدريب</span>
-                </button>
-              </div>
-            </div>
             ${lectures.map(lec => {
             const lecKey = poolKeyFor(lec, "lecture");
             const shiKey = poolKeyFor(lec, "shihab");
@@ -4440,7 +4433,7 @@
             <p class="small muted">الرانك على كل محاضرة لوحدها: أول محاولة ليك في المحاضرة دي، والترتيب بالنسبة المئوية ثم الوقت.</p>
             <p class="small muted">السكشن فيه ${toArabicDigits(combinedTotal)} سؤال، منها ${toArabicDigits(expected)} بتتحسب في الدرجة (الأسئلة اللي مش محسوبة هي اللي من غير إجابة أو من غير اختيارات).</p>
             <p class="small muted">المحاولة بتتحسب في الرانك لما تجاوب ${toArabicDigits(coverageMinPct())}٪ من أسئلتها على الأقل.</p>
-            <p class="small muted">أسئلة د شهاب و«كل الأسئلة» للتدريب ومش بتدخل الرانك.</p>
+            <p class="small muted">أسئلة د شهاب للتدريب ومش بتدخل الرانك.</p>
           </div>
 
           ${sorted.length === 0 ? `
@@ -4531,7 +4524,7 @@
           </div>
           <div>
             <h3>٥. الرانك والعد التنازلي</h3>
-            <p class="muted">الرانك على كل محاضرة لوحدها: بيسجل أول محاولة ليك في المحاضرة، وبتترتب بالنسبة المئوية ثم الوقت. «كل الأسئلة» وأسئلة د شهاب للتدريب ومش بتدخل الرانك. وفي ركن الصفحة الرئيسية هتلاقي عد تنازلي بسيط لأقرب امتحان، لو دوست عليه بيعرضلك باقي الجدول.</p>
+            <p class="muted">الرانك على كل محاضرة لوحدها: بيسجل أول محاولة ليك في المحاضرة، وبتترتب بالنسبة المئوية ثم الوقت. أسئلة د شهاب للتدريب ومش بتدخل الرانك. وفي ركن الصفحة الرئيسية هتلاقي عد تنازلي بسيط لأقرب امتحان، لو دوست عليه بيعرضلك باقي الجدول.</p>
           </div>
         </div>
       `;
