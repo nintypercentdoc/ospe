@@ -1580,30 +1580,34 @@
        note plus a picture of both copies, shown under the answer. Keyed by
        question id. */
     const ANSWER_CONFLICTS = {
-      /* The ENT file prints three questions more than once with a different
-         answer in each copy. Both copies stay in the bank, are shown, and are
-         left out of the score — his rule. Keyed by question id. */
-      "ent-ee-q014": { note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة: «Previous history suggesting skull fracture» (External Ear A ص 13)" },
-      "ent-ee-sh018": { note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة: «Presence of foreign body» (External Ear A ص 6)" },
-      "ent-ee-sh032": { note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة: «Acute mastoiditis.» (Chronic Otitis Media A ص 46)" },
-      "ent-com-q041": { note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة: «Malignant otitis externa.» (External Ear A ص 15)" },
-      "ent-com-q012": { note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة: «Obliteration of retro-auricular sulcus» (Chronic Otitis Media A ص 42) / «Obliteration of retro-auricular sulcus» (Chronic Otitis Media A ص 56) / «Obliteration of retro-auricular sulcus» (Complications of otitis media ص 67)" },
-      "ent-com-q022": { note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة: «Continuous ear discharge» (Chronic Otitis Media A ص 40) / «Obliteration of retro-auricular sulcus» (Chronic Otitis Media A ص 56) / «Obliteration of retro-auricular sulcus» (Complications of otitis media ص 67)" },
-      "ent-com-sh063": { note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة: «Continuous ear discharge» (Chronic Otitis Media A ص 40) / «Obliteration of retro-auricular sulcus» (Chronic Otitis Media A ص 42) / «Obliteration of retro-auricular sulcus» (Complications of otitis media ص 67)" },
-      "ent-comp-sh050": { note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة: «Continuous ear discharge» (Chronic Otitis Media A ص 40) / «Obliteration of retro-auricular sulcus» (Chronic Otitis Media A ص 42) / «Obliteration of retro-auricular sulcus» (Chronic Otitis Media A ص 56)" },
+      "ent-ee-q014": { scored: true, note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة («Previous history suggesting skull fracture»). الاتنين بيتحسبوا صح.", images: [{ src: "images/ent/ent-ee-sh018.jpg", label: "ملف د شهاب — ص 13" }] },
+      "ent-ee-sh018": { scored: true, note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة («Presence of foreign body»). الاتنين بيتحسبوا صح.", images: [{ src: "images/ent/ent-ee-q014.jpg", label: "امتحان ٣٧ — ص 6" }] },
+      "ent-ee-sh032": { scored: true, note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة («Acute mastoiditis.»). الاتنين بيتحسبوا صح.", images: [{ src: "images/ent/ent-com-q041.jpg", label: "اسئلة متصححة — ص 46" }] },
+      "ent-com-q041": { scored: true, note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة («Malignant otitis externa.»). الاتنين بيتحسبوا صح.", images: [{ src: "images/ent/ent-ee-sh032.jpg", label: "ملف د شهاب — ص 15 و 16" }] },
+      "ent-com-q012": { scored: true, note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة («Obliteration of retro-auricular sulcus»). الاتنين بيتحسبوا صح.", images: [{ src: "images/ent/ent-com-q022.jpg", label: "امتحان دفعة ٣٧ — ص 42" }, { src: "images/ent/ent-com-sh063.jpg", label: "ملف د شهاب — ص 56" }, { src: "images/ent/ent-comp-sh050.jpg", label: "ملف د شهاب — ص 67" }] },
+      "ent-com-q022": { scored: true, note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة («Continuous ear discharge / Obliteration of retro-auricular sulcus»). الاتنين بيتحسبوا صح.", images: [{ src: "images/ent/ent-com-q012.jpg", label: "امتحان ٣٨ — ص 40" }, { src: "images/ent/ent-com-sh063.jpg", label: "ملف د شهاب — ص 56" }, { src: "images/ent/ent-comp-sh050.jpg", label: "ملف د شهاب — ص 67" }] },
+      "ent-com-sh063": { scored: true, note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة («Continuous ear discharge / Obliteration of retro-auricular sulcus»). الاتنين بيتحسبوا صح.", images: [{ src: "images/ent/ent-com-q012.jpg", label: "امتحان ٣٨ — ص 40" }, { src: "images/ent/ent-com-q022.jpg", label: "امتحان دفعة ٣٧ — ص 42" }, { src: "images/ent/ent-comp-sh050.jpg", label: "ملف د شهاب — ص 67" }] },
+      "ent-comp-sh050": { scored: true, note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة («Continuous ear discharge / Obliteration of retro-auricular sulcus»). الاتنين بيتحسبوا صح.", images: [{ src: "images/ent/ent-com-q012.jpg", label: "امتحان ٣٨ — ص 40" }, { src: "images/ent/ent-com-q022.jpg", label: "امتحان دفعة ٣٧ — ص 42" }, { src: "images/ent/ent-com-sh063.jpg", label: "ملف د شهاب — ص 56" }] },
     };
 
     function conflictBlock(it) {
       const c = it && ANSWER_CONFLICTS[it.id];
       if (!c) return "";
       /* The lecturer settled this one: confirm_note / confirm_image ride on the
-         item, and his confirmation replaces the file warning. The id stays in
-         ANSWER_CONFLICTS so the question is still left out of the score. */
+         item, and his confirmation replaces the file warning. */
       if (String(it.confirmNote || "").trim() || String(it.confirmImage || "").trim()) return "";
+      /* He settled these by accepting both printed answers: the copies are
+         shown together and the question is scored again (scored: true). */
+      const list = Array.isArray(c.images) ? c.images : (c.image ? [{ src: c.image, label: "" }] : []);
+      const tint = c.scored ? "var(--accent)" : "var(--warn)";
       return `
         <div class="conflict-block">
-          <div class="small" style="color:var(--warn);font-weight:700" dir="auto">${escapeHtml(c.note || "الملف فيه نسختين للسؤال ده بإجابتين مختلفتين.")}</div>
-          ${c.image ? `<img src="${escapeHtml(c.image)}" alt="نسختين السؤال من الملف" loading="lazy" />` : ""}
+          <div class="small" style="color:${tint};font-weight:700" dir="auto">${escapeHtml(c.note || "الملف فيه نسختين للسؤال ده بإجابتين مختلفتين.")}</div>
+          ${list.map(x => `
+            <figure class="doctor-fig">
+              <img src="${escapeHtml(String(x.src || ""))}" alt="نسخة السؤال من الملف" loading="lazy" />
+              ${String(x.label || "").trim() ? `<figcaption class="small muted" dir="auto">${escapeHtml(String(x.label))}</figcaption>` : ""}
+            </figure>`).join("")}
         </div>`;
     }
 
@@ -1666,12 +1670,33 @@
       return Boolean(it && (it.hasAnswer !== undefined ? it.hasAnswer : it.answer));
     }
 
+    /* A question the file prints more than once with a different answer: he
+       settled it by accepting every printed answer, so each copy's answer is
+       correct and the question counts in the score again. */
+    function itemAnswerSet(it) {
+      const list = [it && it.answer].concat(Array.isArray(it && it.altAnswers) ? it.altAnswers : []);
+      const set = new Set();
+      list.forEach(a => {
+        const c = cleanMedicalTerm(a);
+        if (c) set.add(c);
+      });
+      return set;
+    }
+
+    function itemAnswerLabel(it) {
+      const list = [it && it.answer].concat(Array.isArray(it && it.altAnswers) ? it.altAnswers : [])
+        .map(a => String(a || "").trim())
+        .filter(Boolean);
+      return Array.from(new Set(list)).join(" / ");
+    }
+
     /* A question can be asked only when the file marked an answer and printed at
        least two options that include it. The rest are readable, never scored. */
     function itemIsScorable(it) {
       if (!it || !itemHasAnswer(it)) return false;
       if (!Array.isArray(it.options) || it.options.length < 2 || it.noOptions) return false;
-      return it.options.some(o => cleanMedicalTerm(o) === cleanMedicalTerm(it.answer));
+      const set = itemAnswerSet(it);
+      return it.options.some(o => set.has(cleanMedicalTerm(o)));
     }
 
     function lectureNames() {
@@ -1731,7 +1756,8 @@
        it two different ways. The rest are asked and read, never counted. */
     function itemIsCounted(it) {
       if (!it) return false;
-      if (it.id && ANSWER_CONFLICTS[it.id]) return false;
+      const c = it.id ? ANSWER_CONFLICTS[it.id] : null;
+      if (c && !c.scored) return false;
       return itemIsScorable(it);
     }
 
@@ -2768,12 +2794,12 @@
 
       const randomizedQuestions = shuffleArray(pool).map(item => {
         const counted = itemIsCounted(item);
-        const correctIdx = item.options.findIndex(o => cleanMedicalTerm(o) === cleanMedicalTerm(item.answer));
+        const answerSet = itemAnswerSet(item);
         const options = item.options.length >= 2
           ? shuffleArray(item.options.map((text, oi) => ({
               id: `${item.id}__opt${oi}`,
               text,
-              isCorrect: oi === correctIdx
+              isCorrect: answerSet.has(cleanMedicalTerm(text))
             })))
           : [];
         return { item, options, counted };
@@ -3712,7 +3738,7 @@
           ${it.options && it.options.length ? `
             <div class="stack-sm">
               ${it.options.map((o, oi) => {
-                const right = itemHasAnswer(it) && cleanMedicalTerm(o) === cleanMedicalTerm(it.answer);
+                const right = itemHasAnswer(it) && itemAnswerSet(it).has(cleanMedicalTerm(o));
                 const letter = (it.optionLabels && it.optionLabels[oi]) || String.fromCharCode(65 + oi);
                 return `
                   <div class="reveal-opt ${right ? "right" : ""}">
@@ -3830,7 +3856,7 @@
               <div class="stack-sm" style="padding-top:4px">
                 <div class="phrase-callout-wrong">
                   <div class="small" style="color:var(--danger);margin-bottom:4px">
-                    غلط ✕ — الإجابة الصح: <span class="ltr">${escapeHtml(current.item.answer)}</span>
+                    غلط ✕ — الإجابة الصح: <span class="ltr">${escapeHtml(itemAnswerLabel(current.item))}</span>
                   </div>
                   ${current.item.desc && !qz.withDesc ? `<div class="small" style="margin-bottom:4px">الوصف الصح: <span class="ltr">${escapeHtml(current.item.desc)}</span></div>` : ""}
                   ${fb.phrase ? `<div>${escapeHtml(fb.phrase)}</div>` : ""}
@@ -3852,7 +3878,7 @@
               ${fb ? `
                 <div class="${fb.isCorrect ? "phrase-callout" : "phrase-callout-wrong"}">
                   <div style="color:${fb.isCorrect ? "var(--accent)" : "var(--danger)"};margin-bottom:4px">
-                    <strong>${fb.isCorrect ? "صح ✓" : `غلط ✕ — الصح: ${escapeHtml(current.item.answer)}`}</strong>
+                    <strong>${fb.isCorrect ? "صح ✓" : `غلط ✕ — الصح: ${escapeHtml(itemAnswerLabel(current.item))}`}</strong>
                   </div>
                   ${fb.descCorrect === null || fb.descCorrect === undefined ? "" : `
                     <div class="small" style="margin-bottom:4px">
@@ -3875,6 +3901,7 @@
             </div>
           `}
           ${fb ? sourceCropBlock(current.item) : ""}
+          ${fb ? conflictBlock(current.item) : ""}
           ${doctorImagesBlock(current.item)}
           ${(() => { const __side = `${current.counted ? "" : `<span class="badge" style="border-color:var(--warn);color:var(--warn);align-self:flex-start">مش محسوب في الدرجة</span>`}`; return __side.trim() ? `<div class="q-side">${__side}</div>` : ""; })()}
         </div>
@@ -4014,7 +4041,7 @@
                 <span>إجابتك: <strong class="ltr" style="color:var(--danger)">${escapeHtml(m.userAnswer)}</strong></span>
               </div>
               <div class="row-between small">
-                <span>الإجابة الصح: <strong class="ltr" style="color:var(--accent)">${escapeHtml(m.item.answer)}</strong></span>
+                <span>الإجابة الصح: <strong class="ltr" style="color:var(--accent)">${escapeHtml(itemAnswerLabel(m.item))}</strong></span>
               </div>
               ${sourceCropBlock(m.item)}
               ${conflictBlock(m.item)}
@@ -4170,7 +4197,7 @@
             <div class="q-stem" dir="auto">${escapeHtml(it.stem || "")}</div>
             ${r.userDesc ? `<div class="small">وصفك: <strong class="ltr" style="color:${r.descCorrect ? "var(--accent)" : "var(--danger)"}">${escapeHtml(r.userDesc)}</strong></div>` : ""}
             <div class="small">إجابتك: <strong class="ltr" style="color:var(--danger)">${escapeHtml(r.userAnswer || "(فاضي)")}</strong></div>
-            <div class="small">الإجابة الصح: <strong class="ltr" style="color:var(--accent)">${escapeHtml(it.answer || "")}</strong></div>
+            <div class="small">الإجابة الصح: <strong class="ltr" style="color:var(--accent)">${escapeHtml(itemAnswerLabel(it))}</strong></div>
             ${it.desc ? `<div class="small">الوصف الصح: <span class="ltr" style="color:var(--accent)">${escapeHtml(it.desc)}</span></div>` : ""}
             ${r.live ? conflictBlock(r.live) : ""}
             ${r.live ? doctorConfirmBlock(r.live) : ""}
