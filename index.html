@@ -3541,10 +3541,10 @@
               <div class="lec-block">
                 <div class="lec-block-title ltr">${escapeHtml(lec)}</div>
                 <div class="lec-block-btns">
-                  <button class="lecture-item ${activePool() === lecKey ? "active" : ""}" data-pool="${escapeHtml(lecKey)}">
+                  ${lecStats.total > 0 ? `<button class="lecture-item ${activePool() === lecKey ? "active" : ""}" data-pool="${escapeHtml(lecKey)}">
                     <strong>${LECTURE_LABEL}</strong>
                     <span class="mono lec-sub">${toArabicDigits(lecStats.total)} سؤال${isRankPool(lecKey) ? " · الرانك هنا" : ""}</span>
-                  </button>
+                  </button>` : ""}
                   ${shiStats.total > 0 ? `<button class="lecture-item ${activePool() === shiKey ? "active" : ""}" data-pool="${escapeHtml(shiKey)}">
                     <strong>${SHIHAB_LABEL}</strong>
                     <span class="mono lec-sub">${toArabicDigits(shiStats.total)} سؤال</span>
