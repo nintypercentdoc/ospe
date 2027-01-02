@@ -4465,39 +4465,34 @@
       });
     }
 
+    /* The rank opens on «الكل»; each lecture keeps its own tab. */
+    const RANK_ALL_KEY = "ALL";
+
     function renderLeaderboardScreen(user) {
       /* Every lecture's own set has its own table; Dr. Shehab's set and
          «كل الأسئلة» are practice. */
       const rankedKeys = lectureNames().map(lec => poolKeyFor(lec, "lecture")).filter(k => poolStats(k).total > 0);
-      /* Open on the section he last solved, not on the first lecture: a result
-         that was just recorded must be the first thing the rank shows. */
-      const myNewest = (store.results || [])
-        .filter(r => r && user && normalizeName(r.name) === normalizeName(user.name) && isRankPool(resultPoolKey(r)))
-        .sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0))[0];
-      const myKey = myNewest ? resultPoolKey(myNewest) : "";
-      const currentKey = rankedKeys.indexOf(ui.rankPool) >= 0
+      /* «الكل» is what the rank opens on; a lecture tab shows that lecture's
+         own table. */
+      const currentKey = (ui.rankPool === RANK_ALL_KEY || rankedKeys.indexOf(ui.rankPool) >= 0)
         ? ui.rankPool
-        : (rankedKeys.indexOf(myKey) >= 0 ? myKey : (rankedKeys[0] || ""));
+        : RANK_ALL_KEY;
+      const isAll = currentKey === RANK_ALL_KEY;
       const overall = overallRankRows();
-      const sorted = resultsForPool(currentKey).filter(rankEligible).sort((a, b) => {
+      const sorted = isAll ? [] : resultsForPool(currentKey).filter(rankEligible).sort((a, b) => {
         if (b.pct !== a.pct) return b.pct - a.pct;
         return a.durationSec - b.durationSec;
       });
       const legacy = legacyResults();
-      const expected = poolStats(currentKey).counted;
-      const combinedTotal = poolStats(currentKey).total;
-      const pills = rankedKeys.map(k => `<button type="button" class="tab-pill ${k === currentKey ? "active" : ""}" data-rank-pool="${escapeHtml(k)}">${escapeHtml(poolShortName(k))}</button>`).join("");
-      /* Everyone who has a result, not only the section in front of him. */
-      const overallCard = overall.length ? `
-        <div class="card stack-sm">
-          <div class="row-between">
-            <h3>الرانك العام</h3>
-            <span class="small muted">كل اللي حلوا</span>
-          </div>
-          <p class="small muted">الترتيب بعدد المحاضرات اللي دخل رانكها، وبعدها بالنسبة المئوية.</p>
-          ${overall.map((r, idx) => {
-            const isMe = user && normalizeName(r.name) === normalizeName(user.name);
-            return `
+      const expected = isAll ? 0 : poolStats(currentKey).counted;
+      const combinedTotal = isAll ? 0 : poolStats(currentKey).total;
+      const pills = [`<button type="button" class="tab-pill ${isAll ? "active" : ""}" data-rank-pool="${RANK_ALL_KEY}">الكل</button>`]
+        .concat(rankedKeys.map(k => `<button type="button" class="tab-pill ${k === currentKey ? "active" : ""}" data-rank-pool="${escapeHtml(k)}">${escapeHtml(poolShortName(k))}</button>`))
+        .join("");
+      /* Everyone with a result, for the «الكل» tab. */
+      const allRows = overall.map((r, idx) => {
+        const isMe = user && normalizeName(r.name) === normalizeName(user.name);
+        return `
             <div class="table-row ${isMe ? "me" : ""}">
               <div class="row">
                 <span class="mono" style="font-weight:800;min-width:26px">#${toArabicDigits(idx + 1)}</span>
@@ -4508,8 +4503,7 @@
               </div>
               <div style="text-align:left"><div class="mono" style="font-weight:800;color:var(--accent)">${toArabicDigits(r.pct)}%</div></div>
             </div>`;
-          }).join("")}
-        </div>` : "";
+      }).join("");
 
       return `
         <div class="topbar">
@@ -4529,18 +4523,22 @@
               <span class="badge ${store.rankEnabled ? "badge-accent" : "badge-danger"}">${store.rankEnabled ? "شغال" : "مقفول"}</span>
             </div>
             <div class="row" style="flex-wrap:wrap;gap:6px">${pills}</div>
-            <p class="small muted">الرانك على كل محاضرة لوحدها: أول محاولة ليك في المحاضرة دي، والترتيب بالنسبة المئوية ثم الوقت.</p>
-            <p class="small muted">السكشن فيه ${toArabicDigits(combinedTotal)} سؤال، منها ${toArabicDigits(expected)} بتتحسب في الدرجة (الأسئلة اللي مش محسوبة هي اللي من غير إجابة أو من غير اختيارات).</p>
+            <p class="small muted">${isAll ? "الترتيب بعدد المحاضرات اللي دخل رانكها، وبعدها بالنسبة المئوية. وكل محاضرة ليها جدولها لو دوس على اسمها." : "الرانك على كل محاضرة لوحدها: أول محاولة ليك في المحاضرة دي، والترتيب بالنسبة المئوية ثم الوقت."}</p>
+            ${isAll ? "" : `<p class="small muted">السكشن فيه ${toArabicDigits(combinedTotal)} سؤال، منها ${toArabicDigits(expected)} بتتحسب في الدرجة (الأسئلة اللي مش محسوبة هي اللي من غير إجابة أو من غير اختيارات).</p>`}
             <p class="small muted">المحاولة بتتحسب في الرانك لما تجاوب ${toArabicDigits(coverageMinPct())}٪ من أسئلتها على الأقل.</p>
             <p class="small muted">أسئلة د شهاب للتدريب ومش بتدخل الرانك.</p>
           </div>
 
-          ${overallCard}
-          ${renderHonoraryCard(currentKey)}
-          ${sorted.length === 0 ? `
-            <div class="card"><p class="muted">${overall.length
-              ? `محدش دخل رانك «${escapeHtml(poolShortName(currentKey))}» لسه — أول محاولة في المحاضرة دي هي اللي هتفتح جدولها.`
-              : "محدش دخل الرانك لسه — أول محاولة في أي محاضرة هي اللي هتفتح جدولها."}</p></div>
+          ${renderHonoraryCard(isAll ? "" : currentKey)}
+          ${isAll ? (overall.length ? `
+            ${renderPodiumCard("")}
+            <div class="card stack-sm">
+              ${allRows}
+            </div>
+          ` : `
+            <div class="card"><p class="muted">محدش دخل الرانك لسه — أول محاولة في أي محاضرة هي اللي هتفتح الجدول.</p></div>
+          `) : sorted.length === 0 ? `
+            <div class="card"><p class="muted">محدش دخل رانك «${escapeHtml(poolShortName(currentKey))}» لسه — أول محاولة في المحاضرة دي هي اللي هتفتح جدولها.</p></div>
           ` : `
             ${renderPodiumCard(currentKey)}
             <div class="card stack-sm">
