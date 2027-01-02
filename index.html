@@ -4361,7 +4361,7 @@
         const names = tier.rows.map(r => `
           <div class="podium-name">
             <strong>${escapeHtml(r.name)}</strong>
-            <span class="podium-score mono">${r.lectures ? toArabicDigits(r.lectures) + " محاضرات · " : toArabicDigits(r.score) + "/" + toArabicDigits(r.total) + " · "}${toArabicDigits(r.pct)}%</span>
+            <span class="podium-score mono">${r.lectures ? lectureCountLabel(r.lectures) + " · " : toArabicDigits(r.score) + "/" + toArabicDigits(r.total) + " · "}${toArabicDigits(r.pct)}%</span>
           </div>`).join("");
         return `
           <div class="podium-step podium-step-${place}">
