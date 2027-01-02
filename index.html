@@ -1577,18 +1577,27 @@
     }
 
     /* A question where the printed source marks two different answers carries a
-       note plus a picture of both copies, shown under the answer. Keyed by
-       question id. */
+       note plus a picture of the other printed answer, shown under the answer.
+       Every picture names the answer marked inside it, so the line written under
+       a crop always matches that crop. Keyed by question id. */
     const ANSWER_CONFLICTS = {
-      "ent-ee-q014": { scored: true, note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة «Previous history suggesting skull fracture». الاتنين بيتحسبوا صح.", images: [{ src: "images/ent/ent-ee-sh018.jpg", label: "ملف د شهاب — ص 13" }] },
-      "ent-ee-sh018": { scored: true, note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة «Presence of foreign body». الاتنين بيتحسبوا صح.", images: [{ src: "images/ent/ent-ee-q014.jpg", label: "امتحان ٣٧ — ص 6" }] },
-      "ent-ee-sh032": { scored: true, note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة «Acute mastoiditis.». الاتنين بيتحسبوا صح.", images: [{ src: "images/ent/ent-com-q041.jpg", label: "اسئلة متصححة — ص 46" }] },
-      "ent-com-q041": { scored: true, note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة «Malignant otitis externa.». الاتنين بيتحسبوا صح.", images: [{ src: "images/ent/ent-ee-sh032.jpg", label: "ملف د شهاب — ص 15 و 16" }] },
-      "ent-com-q012": { scored: true, note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة «Obliteration of retro-auricular sulcus». الاتنين بيتحسبوا صح.", images: [{ src: "images/ent/ent-com-q022.jpg", label: "امتحان دفعة ٣٧ — ص 42" }] },
-      "ent-com-q022": { scored: true, note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة «Continuous ear discharge». الاتنين بيتحسبوا صح.", images: [{ src: "images/ent/ent-com-q012.jpg", label: "امتحان ٣٨ — ص 40" }] },
-      "ent-com-sh063": { scored: true, note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة «Continuous ear discharge». الاتنين بيتحسبوا صح.", images: [{ src: "images/ent/ent-com-q012.jpg", label: "امتحان ٣٨ — ص 40" }] },
-      "ent-comp-sh050": { scored: true, note: "الملف فيه نسخة تانية من السؤال ده بإجابة مختلفة «Continuous ear discharge». الاتنين بيتحسبوا صح.", images: [{ src: "images/ent/ent-com-q012.jpg", label: "امتحان ٣٨ — ص 40" }] },
+      "ent-ee-q014": { scored: true, mine: "D: Presence of foreign body", images: [{ src: "images/ent/ent-ee-sh018.jpg", label: "ملف د شهاب — ص 13", answer: "C: Previous history suggesting skull fracture" }] },
+      "ent-ee-sh018": { scored: true, mine: "C: Previous history suggesting skull fracture", images: [{ src: "images/ent/ent-ee-q014.jpg", label: "امتحان ٣٧ — ص 6", answer: "D: Presence of foreign body" }] },
+      "ent-ee-sh032": { scored: true, mine: "C: Malignant otitis externa.", images: [{ src: "images/ent/ent-com-q041.jpg", label: "اسئلة متصححة — ص 46", answer: "A: Acute mastoiditis." }] },
+      "ent-com-q041": { scored: true, mine: "A: Acute mastoiditis.", images: [{ src: "images/ent/ent-ee-sh032.jpg", label: "ملف د شهاب — ص 15 و 16", answer: "C: Malignant otitis externa." }] },
+      "ent-com-q012": { scored: true, mine: "B: Continuous ear discharge", images: [{ src: "images/ent/ent-com-q022.jpg", label: "امتحان دفعة ٣٧ — ص 42", answer: "D: Obliteration of retro-auricular sulcus" }] },
+      "ent-com-q022": { scored: true, mine: "D: Obliteration of retro-auricular sulcus", images: [{ src: "images/ent/ent-com-q012.jpg", label: "امتحان ٣٨ — ص 40", answer: "B: Continuous ear discharge" }] },
+      "ent-com-sh063": { scored: true, mine: "D: Obliteration of retro-auricular sulcus", images: [{ src: "images/ent/ent-com-q012.jpg", label: "امتحان ٣٨ — ص 40", answer: "B: Continuous ear discharge" }] },
+      "ent-comp-sh050": { scored: true, mine: "D: Obliteration of retro-auricular sulcus", images: [{ src: "images/ent/ent-com-q012.jpg", label: "امتحان ٣٨ — ص 40", answer: "B: Continuous ear discharge" }] },
     };
+
+    /* " · معلّم فيها: B: Continuous ear discharge" — the answer the picture
+       itself marks, written under that picture. */
+    function conflictMarkedLine(txt) {
+      const t = String(txt || "").trim();
+      if (!t) return "";
+      return ` · معلّم فيها: <span dir="ltr" style="unicode-bidi:isolate">${escapeHtml(t)}</span>`;
+    }
 
     function conflictBlock(it) {
       const c = it && ANSWER_CONFLICTS[it.id];
@@ -1596,17 +1605,18 @@
       /* The lecturer settled this one: confirm_note / confirm_image ride on the
          item, and his confirmation replaces the file warning. */
       if (String(it.confirmNote || "").trim() || String(it.confirmImage || "").trim()) return "";
-      /* He settled these by accepting both printed answers: the copies are
-         shown together and the question is scored again (scored: true). */
+      /* He settled these by accepting both printed answers: the other copy is
+         shown with its source and the answer it marks, and the question is
+         scored again (scored: true). */
       const list = Array.isArray(c.images) ? c.images : (c.image ? [{ src: c.image, label: "" }] : []);
       const tint = c.scored ? "var(--accent)" : "var(--warn)";
       return `
         <div class="conflict-block">
-          <div class="small" style="color:${tint};font-weight:700" dir="auto">${escapeHtml(c.note || "الملف فيه نسختين للسؤال ده بإجابتين مختلفتين.")}</div>
+          <div class="small" style="color:${tint};font-weight:700" dir="auto">${escapeHtml(c.note || "الملف فيه نسختين للسؤال ده بإجابتين مختلفتين، والاتنين بيتحسبوا صح.")}</div>
           ${list.map(x => `
             <figure class="doctor-fig">
               <img src="${escapeHtml(String(x.src || ""))}" alt="نسخة السؤال من الملف" loading="lazy" />
-              ${String(x.label || "").trim() ? `<figcaption class="small muted" dir="auto">${escapeHtml(String(x.label))}</figcaption>` : ""}
+              <figcaption class="small muted" dir="auto">${escapeHtml(String(x.label || "نسخة تانية من الملف"))}${conflictMarkedLine(x.answer)}</figcaption>
             </figure>`).join("")}
         </div>`;
     }
@@ -1653,10 +1663,14 @@
       const src = String((it && it.crop) || "").trim();
       if (!src) return "";
       const label = String((it && it.cropLabel) || "").trim() || "صورة السؤال من الملف";
+      /* A question the file prints twice says, under its own crop, which answer
+         that crop marks — so the written line and the picture agree. */
+      const conflict = it && ANSWER_CONFLICTS[it.id];
+      const marked = conflict ? conflictMarkedLine(conflict.mine) : "";
       return `
         <figure class="source-crop">
           <img src="${escapeHtml(src)}" alt="${escapeHtml(label)}" loading="lazy" />
-          <figcaption class="small muted" dir="auto">${escapeHtml(label)}</figcaption>
+          <figcaption class="small muted" dir="auto">${escapeHtml(label)}${marked}</figcaption>
         </figure>`;
     }
 
