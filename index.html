@@ -1797,6 +1797,14 @@
       return /^S:/.test(String(key || ""));
     }
 
+    function lectureCountLabel(n) {
+      const v = Number(n) || 0;
+      if (v === 1) return "محاضرة واحدة";
+      if (v === 2) return "محاضرتين";
+      if (v >= 3 && v <= 10) return toArabicDigits(v) + " محاضرات";
+      return toArabicDigits(v) + " محاضرة";
+    }
+
     function shihabLabel(count) {
       const n = Number(count) || 0;
       if (n <= 0) return "لسه محلش شهاب";
@@ -1999,6 +2007,7 @@
         lectures: Array.from(new Set(INITIAL_ITEMS.map(x => x.lecture))),
         keyBlob: obfuscatePayload({ version: SCHEMA_VERSION, items: INITIAL_ITEMS }),
         results: [],
+        pendingResults: [],
         appeals: [],
         exitRequests: [],
         attempts: [],
@@ -2082,6 +2091,7 @@
         cloud.ready = true;
         attachCloudListeners();
         flushExitRequests().catch(() => {});
+        flushPendingResults().catch(() => {});
       } catch (err) {
         cloud.enabled = false;
         cloud.synced = true;
@@ -2316,6 +2326,11 @@
       onSnapshot(cloudCol("results"), (snap) => {
         const list = [];
         snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+        /* A row whose write did not go through yet stays on screen: the cloud
+           copy is the record, but a result the student just earned must not
+           vanish because the upload is still waiting. */
+        const serverIds = new Set(list.map(r => r.id));
+        (store.pendingResults || []).forEach(r => { if (!serverIds.has(r.id)) list.push(r); });
         store.results = list;
         safeSetStorage(STORAGE_KEY, JSON.stringify(store));
         render();
@@ -2975,6 +2990,41 @@
       }
     }
 
+    /* A finished attempt's rank row is written to the cloud. When the write does
+       not go through (offline, a dropped session, a rules hiccup) the row waits
+       in the store and is pushed again on the next load, so a submitted result
+       is never silently lost. */
+    async function pushResultRow(row) {
+      if (!row || !row.id) return false;
+      const keep = (store.pendingResults || []).filter(r => r.id !== row.id);
+      store.pendingResults = keep;
+      if (!cloud.ready || !cloud.uid) {
+        store.pendingResults = [...keep, row];
+        saveStore(false);
+        return false;
+      }
+      try {
+        await setDoc(cloudDoc("results", row.id), row);
+        saveStore(false);
+        return true;
+      } catch (e) {
+        store.pendingResults = [...keep, row];
+        saveStore(false);
+        return false;
+      }
+    }
+
+    async function flushPendingResults() {
+      const list = (store.pendingResults || []).slice();
+      for (const row of list) {
+        await pushResultRow(row);
+      }
+    }
+
+    function resultIsPending(rowId) {
+      return (store.pendingResults || []).some(r => r.id === rowId);
+    }
+
     async function finishQuiz() {
       const qz = ui.quiz;
       const user = getCurrentUser();
@@ -3039,10 +3089,10 @@
         };
         store.results.push(lbEntry);
         saveStore(false);
-        if (cloud.ready && cloud.uid) {
-          try {
-            await setDoc(cloudDoc("results", lbEntry.id), lbEntry);
-          } catch (e) {}
+        const pushed = await pushResultRow(lbEntry);
+        if (!pushed) {
+          rankMessage = "اتسجلت في رانك «" + rankName + "» على الجهاز، وهتترفع للرانك أول ما النت يرجع.";
+          attemptRecord.rankMessage = rankMessage;
         }
       }
 
@@ -4384,6 +4434,9 @@
           return;
         }
         if (!isRankPool(key)) return;
+        /* A section that is no longer in the bank keeps its old rows but does
+           not count towards the overall table. */
+        if (!poolStats(key).total) return;
         const nm = normalizeName(r.name);
         if (!byName.has(nm)) {
           byName.set(nm, { name: r.name, lectures: 0, score: 0, total: 0, durationSec: 0, poolSet: new Set() });
@@ -4416,7 +4469,16 @@
       /* Every lecture's own set has its own table; Dr. Shehab's set and
          «كل الأسئلة» are practice. */
       const rankedKeys = lectureNames().map(lec => poolKeyFor(lec, "lecture")).filter(k => poolStats(k).total > 0);
-      const currentKey = rankedKeys.indexOf(ui.rankPool) >= 0 ? ui.rankPool : (rankedKeys[0] || "");
+      /* Open on the section he last solved, not on the first lecture: a result
+         that was just recorded must be the first thing the rank shows. */
+      const myNewest = (store.results || [])
+        .filter(r => r && user && normalizeName(r.name) === normalizeName(user.name) && isRankPool(resultPoolKey(r)))
+        .sort((a, b) => Number(b.ts || 0) - Number(a.ts || 0))[0];
+      const myKey = myNewest ? resultPoolKey(myNewest) : "";
+      const currentKey = rankedKeys.indexOf(ui.rankPool) >= 0
+        ? ui.rankPool
+        : (rankedKeys.indexOf(myKey) >= 0 ? myKey : (rankedKeys[0] || ""));
+      const overall = overallRankRows();
       const sorted = resultsForPool(currentKey).filter(rankEligible).sort((a, b) => {
         if (b.pct !== a.pct) return b.pct - a.pct;
         return a.durationSec - b.durationSec;
@@ -4425,6 +4487,29 @@
       const expected = poolStats(currentKey).counted;
       const combinedTotal = poolStats(currentKey).total;
       const pills = rankedKeys.map(k => `<button type="button" class="tab-pill ${k === currentKey ? "active" : ""}" data-rank-pool="${escapeHtml(k)}">${escapeHtml(poolShortName(k))}</button>`).join("");
+      /* Everyone who has a result, not only the section in front of him. */
+      const overallCard = overall.length ? `
+        <div class="card stack-sm">
+          <div class="row-between">
+            <h3>الرانك العام</h3>
+            <span class="small muted">كل اللي حلوا</span>
+          </div>
+          <p class="small muted">الترتيب بعدد المحاضرات اللي دخل رانكها، وبعدها بالنسبة المئوية.</p>
+          ${overall.map((r, idx) => {
+            const isMe = user && normalizeName(r.name) === normalizeName(user.name);
+            return `
+            <div class="table-row ${isMe ? "me" : ""}">
+              <div class="row">
+                <span class="mono" style="font-weight:800;min-width:26px">#${toArabicDigits(idx + 1)}</span>
+                <div>
+                  <strong>${escapeHtml(r.name)}</strong>
+                  <div class="small muted">حل ${lectureCountLabel(r.lectures)} · ${toArabicDigits(r.score)}/${toArabicDigits(r.total)} · الوقت ${formatDuration(r.durationSec)}</div>
+                </div>
+              </div>
+              <div style="text-align:left"><div class="mono" style="font-weight:800;color:var(--accent)">${toArabicDigits(r.pct)}%</div></div>
+            </div>`;
+          }).join("")}
+        </div>` : "";
 
       return `
         <div class="topbar">
@@ -4450,9 +4535,12 @@
             <p class="small muted">أسئلة د شهاب للتدريب ومش بتدخل الرانك.</p>
           </div>
 
+          ${overallCard}
           ${renderHonoraryCard(currentKey)}
           ${sorted.length === 0 ? `
-            <div class="card"><p class="muted">محدش دخل الرانك لسه — أول محاولة في أي محاضرة هي اللي هتفتح جدولها.</p></div>
+            <div class="card"><p class="muted">${overall.length
+              ? `محدش دخل رانك «${escapeHtml(poolShortName(currentKey))}» لسه — أول محاولة في المحاضرة دي هي اللي هتفتح جدولها.`
+              : "محدش دخل الرانك لسه — أول محاولة في أي محاضرة هي اللي هتفتح جدولها."}</p></div>
           ` : `
             ${renderPodiumCard(currentKey)}
             <div class="card stack-sm">
@@ -5372,9 +5460,7 @@
           if (existing) Object.assign(existing, row);
           else store.results.push(row);
           req.resultId = row.id;
-          if (cloud.ready && cloud.uid) {
-            try { await setDoc(cloudDoc("results", row.id), row); } catch (e) {}
-          }
+          await pushResultRow(row);
         }
       } else {
         const idx = store.results.findIndex(r => r.id === req.resultId && r.fromExitRequest === req.id);
